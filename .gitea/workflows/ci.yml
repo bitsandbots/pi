@@ -1,0 +1,75 @@
+# Gitea Actions CI (GitHub Actions budget is exhausted). Gitea reads this
+# directory instead of .github/workflows, so upstream workflows do not run.
+name: CI
+
+on:
+  push:
+    branches: ['main', 'ci/**']
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Build
+        run: npm run build
+      - name: Check
+        run: npm run check
+
+  test:
+    name: test (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: coding-agent
+          - name: durable
+          - name: chord
+          - name: other
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install system dependencies
+        if: matrix.name != 'durable' && matrix.name != 'chord'
+        run: |
+          SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO=sudo
+          $SUDO apt-get update
+          $SUDO apt-get install -y --no-install-recommends fd-find ripgrep
+          $SUDO ln -sf "$(which fdfind)" /usr/local/bin/fd
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Build
+        run: npm run build
+      - name: Build the pi-env daemon
+        if: matrix.name == 'other'
+        run: npm run build:daemon --workspace packages/env
+      - name: Test
+        env:
+          SUITE: ${{ matrix.name }}
+        run: |
+          if [ "$SUITE" != other ]; then
+            npm run test --workspace "packages/$SUITE"
+            exit 0
+          fi
+          args=()
+          for dir in packages/*/; do
+            case "$dir" in packages/coding-agent/ | packages/durable/ | packages/chord/) continue ;; esac
+            args+=(--workspace "${dir%/}")
+          done
+          npm run test:scripts
+          npm run test --if-present "${args[@]}"
