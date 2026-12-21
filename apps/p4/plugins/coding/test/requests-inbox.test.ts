@@ -34,7 +34,7 @@ import {
 	TEST_PLACES,
 	thingsStore,
 } from "@earendil-works/p4/v1/testing";
-import { AskRole, ThingRequest } from "@earendil-works/p4/v1/worker";
+import { AskElevation, ThingRequest } from "@earendil-works/p4/v1/worker";
 import { historyMoves, pathTo, recordHistory } from "../../../test/page-tools.ts";
 import { Review } from "../../../test/plugins/request-raise-probe/contract.ts";
 import { eventually } from "../../../test/until.ts";
@@ -135,8 +135,8 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 		);
 		const role = await raise(
 			"Update the shared project timeline and check for scheduling conflicts",
-			AskRole.name,
-			{ role: "editor" },
+			AskElevation.name,
+			{},
 			"I need to update the milestones in the shared plan.",
 			store.pi,
 		);
@@ -198,7 +198,7 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 		assert.deepEqual(server.errors, []);
 	});
 
-	it("offers Open in session and Decline in the desktop menu and phone drawer", async (test) => {
+	it("offers Open in session and Decline on both layouts and advances the desktop pane after an answer", async (test) => {
 		const page = await openPage({ plugins: [TEST_PLACES], as: owner, viewport: DESKTOP }, context);
 		test.after(() => page.close(context));
 		const { browser, server } = page;
@@ -292,7 +292,8 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 		assert.equal(await browser.evaluate(`document.querySelector('${item}').textContent.includes("Agent")`), false);
 		const person = "[data-coding-inbox-item]:has([data-person-initial])";
 		assert.equal(await browser.text(`${person} [data-coding-inbox-title]`), launchName);
-		assert.equal(await browser.text(`${person} strong`), "Caren");
+		// The person who asked: the machine's owner, named as the machine's account is (no fixed name across machines).
+		assert.equal(await browser.text(`${person} strong`), page.as.name);
 		assert.equal(await browser.evaluate(absent(`${person} [data-coding-inbox-icon]`)), true);
 		for (const origin of [item, person]) {
 			assert.equal(
@@ -550,6 +551,22 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 			context,
 			{ principal: page.as },
 		);
+
+		// Answer the first of the two remaining questions without manually selecting the next one.
+		await browser.size(DESKTOP);
+		await browser.wait(visible(`${person} [data-coding-inbox-row]`));
+		await browser.click(`${person} [data-coding-inbox-row]`);
+		const pane = requestFrame(false);
+		const field = `${pane} ${DETAIL} textarea`;
+		await browser.wait(visible(field));
+		await browser.type(field, "April 12");
+		await browser.click(ANSWER);
+		await browser.wait(visible(`${pane} ${DETAIL} [role=radio]`));
+		await browser.wait(label(ENTRY, "Inbox, 1 request waiting"));
+		assert.equal(await browser.text(`${pane} ${DETAIL} h2`), "Allow the agent to deploy to production?");
+		assert.ok((await browser.text('[data-coding-inbox-row][aria-current="true"]')).includes("deploy to production"));
+		assert.equal(await browser.evaluate(absent(EMPTY)), true);
+		await browser.screenshot(join(SHOTS, "coding-inbox-advanced-desktop.png"));
 		assert.deepEqual(browser.errors, []);
 		assert.deepEqual(server.errors, []);
 	});
@@ -577,13 +594,15 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 					await browser.click(RAIL);
 					await browser.settled(DRAWER);
 					const entry = await browser.box(ENTRY);
-					assert.equal(entry.height, 40, "Inbox has a full row's touch target on a phone");
+					const things = await browser.box("[data-coding-things-switch]");
+					assert.deepEqual([entry.width, entry.height], [things.width, things.height], "Inbox as large as Things");
 					await moved("pushState");
 				};
 				if (phone) await openDrawer();
 				const rail = phone ? DRAWER : "[data-coding-sidebar]";
 				const search = `${rail} [data-command-menu-button]`;
-				await browser.wait(visible(`${search} + ${ENTRY}`));
+				const foot = `${rail} [data-coding-rail-foot]`;
+				await browser.wait(visible(`${foot} ${ENTRY} + [data-coding-things-switch]`));
 				await browser.wait(visible(`${rail} [data-coding-archive-name]`));
 				assert.equal(
 					await browser.evaluate(
@@ -593,27 +612,33 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 					phone ? "16px" : "14px",
 				);
 				await browser.wait(visible("[data-coding-new]"));
-				assert.equal(await browser.evaluate(absent(`${rail} [data-coding-rail-foot] ${ENTRY}`)), true);
+				assert.equal(await browser.evaluate(absent(`[data-coding-rail-actions] ${ENTRY}`)), true);
 				const find = await browser.box(search);
 				const inbox = await browser.box(ENTRY);
 				const create = await browser.box("[data-coding-new]");
 				const more = await browser.box("[data-coding-new-more]");
 				assert.equal(find.y, create.y + create.height, "Search immediately follows New");
-				assert.equal(inbox.y, find.y + find.height, "Inbox immediately follows Search");
-				assert.equal(inbox.width, (await browser.box("[data-coding-rail-actions]")).width);
 				assert.ok(create.x + create.width <= more.x && create.y + create.height / 2 === more.y + more.height / 2);
 				assert.equal(await browser.evaluate(absent(`[data-title-bar] ${ENTRY}`)), true);
 				await browser.wait(label(ENTRY, "Inbox, 0 requests waiting"));
+				// The foot's icon buttons fill their square (`::before`) on hover and while pressed.
 				const entryFill = () =>
-					browser.evaluate(`getComputedStyle(document.querySelector("${ENTRY}")).backgroundColor`);
+					browser.evaluate(`getComputedStyle(document.querySelector("${ENTRY}"), "::before").backgroundColor`);
 				const idle = await entryFill();
 				await browser.click(ENTRY);
 				await browser.wait(visible(EMPTY));
 				assert.equal(await browser.evaluate(absent(COUNT)), true, "An empty Inbox has no count badge");
+				const empty = await browser.box(EMPTY);
 				const icon = await browser.box(`${EMPTY} svg`);
 				const message = await browser.box(`${EMPTY} h3`);
-				assert.ok(icon.y + icon.height < message.y, "The empty message sits below the icon");
-				assert.ok(Math.abs(icon.x + (icon.width - message.width) / 2 - message.x) < 1, "The message is centered");
+				assert.equal(await browser.text(EMPTY), "All caught up");
+				assert.ok(icon.x + icon.width <= message.x, "The checkmark sits beside the heading");
+				const center = (icon.x + message.x + message.width) / 2;
+				assert.ok(
+					Math.abs(center - empty.x - empty.width / 2) < 1,
+					"The checkmark and heading are centered together",
+				);
+				assert.ok(Math.abs(icon.y + icon.height / 2 - message.y - message.height / 2) < 1);
 				const header = "[data-coding-inbox] [data-things-head]";
 				const title = `${header} h2[data-things-name]`;
 				if (phone) await browser.wait('document.querySelector("[data-coding-drawer-kept]")?.hidden === true');
@@ -629,17 +654,17 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				assert.equal(subtitle.x, heading.x);
 				assert.ok(subtitle.y >= heading.y + heading.height, "The subtitle sits below the title");
 				const waiting = "[data-coding-inbox] h3";
-				assert.equal((await browser.box(`${waiting} > span`)).x, tile.x, "Waiting aligns with the Inbox icon");
+				assert.equal(await browser.text(waiting), "All caught up", "No standalone heading for an empty list");
 				assert.equal(await browser.evaluate(absent(`${waiting} [role="tab"]`)), true, "No tabs without History");
 				await browser.screenshot(join(SHOTS, `coding-inbox-${phone ? "phone" : "desktop"}.png`));
 				assert.equal(await browser.evaluate(absent("[data-sheet-frame]")), true);
 				assert.equal(
 					await browser.evaluate(
 						`(() => { const size = (selector) => parseFloat(getComputedStyle(document.querySelector(selector)).fontSize);` +
-							` return size(${JSON.stringify(`${EMPTY} h3`)}) < size(${JSON.stringify(title)}); })()`,
+							` return size(${JSON.stringify(`${EMPTY} h3`)}) <= size(${JSON.stringify(title)}); })()`,
 					),
 					true,
-					"The empty message is smaller than the Inbox title",
+					"The empty heading is no larger than the page title",
 				);
 				await moved(phone ? "replaceState" : "pushState");
 				await browser.wait(at(list));
@@ -647,11 +672,11 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
 				await browser.wait(visible(`${ENTRY}[aria-current="page"]`));
 				assert.notEqual(await entryFill(), idle, "Inbox stays highlighted when the pointer leaves");
-				assert.deepEqual(await browser.box(ENTRY), inbox, "Selecting Inbox leaves the row in place");
+				assert.deepEqual(await browser.box(ENTRY), inbox, "Selecting Inbox leaves the button in place");
 				if (!phone) {
 					await browser.click(COLLAPSE);
-					await browser.wait(absent(ENTRY));
-					assert.equal(await browser.evaluate(absent(BADGE)), true, "no dot on Expand with an empty Inbox");
+					await browser.wait(visible(`[data-coding-sidebar][data-collapsed] ${ENTRY}[aria-current="page"]`));
+					assert.equal(await browser.evaluate(absent(BADGE)), true, "no dot with an empty Inbox");
 					await browser.click(COLLAPSE);
 				}
 				await browser.click(`${ENTRY}[aria-pressed="true"]`);
@@ -700,12 +725,14 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 					);
 				};
 				await checkInboxDot();
-				assert.deepEqual(await browser.box(ENTRY), inbox, "A new request leaves the Inbox row in place");
+				assert.deepEqual(await browser.box(ENTRY), inbox, "A new request leaves the Inbox button in place");
 				if (!phone) {
 					await browser.click(COLLAPSE);
-					await browser.wait(absent(ENTRY));
-					assert.equal(await browser.evaluate(absent(BADGE)), true, "pending requests only mark Inbox");
+					await browser.wait(visible(`[data-coding-sidebar][data-collapsed] ${ENTRY}`));
+					// The compact rail keeps Inbox and its dot.
+					await checkInboxDot();
 					await browser.click(COLLAPSE);
+					await browser.wait(visible("[data-coding-sidebar]:not([data-collapsed]) [data-coding-things-switch]"));
 					await checkInboxDot();
 					await browser.wait(at(start));
 				}
@@ -719,6 +746,7 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				if (phone) await browser.wait('document.querySelector("[data-coding-drawer-kept]")?.hidden === true');
 				if (phone) assert.ok((await browser.box(row)).height >= 48, "Requests are phone-sized targets");
 				await browser.wait(`document.querySelector('${waiting} ${COUNT}')?.textContent === "1"`);
+				assert.equal((await browser.box(`${waiting} > span`)).x, tile.x, "Waiting aligns with the Inbox icon");
 				const headingBox = await browser.box(waiting);
 				const count = await browser.box(COUNT);
 				assert.ok(
@@ -819,22 +847,13 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 					await browser.wait(`document.querySelector('${frame}').getBoundingClientRect().bottom === innerHeight`);
 				}
 				await browser.click(ANSWER);
-				await browser.wait(visible(`${frame} ${EMPTY}`));
-				await browser.settled(frame);
-				const cleared = await browser.box(frame);
-				if (phone) {
-					assert.ok(cleared.height < opened.height, "The drawer shrinks to fit the empty state");
-					assert.equal(cleared.y + cleared.height, viewport.height);
-				} else {
-					assert.deepEqual(cleared, opened, "The empty state keeps the same desktop pane");
-				}
+				await browser.wait(`${absent(frame)} && ${visible(`[data-coding-inbox] ${EMPTY}`)}`);
+				await browser.wait('document.activeElement?.matches("[data-coding-inbox]")');
+				assert.equal(await browser.evaluate(absent("[data-coding-split]")), true);
 				await browser.screenshot(join(SHOTS, `coding-inbox-cleared-${phone ? "phone" : "desktop"}.png`));
 				assert.equal(await browser.evaluate(absent(ANSWER)), true);
-				if (phone) await browser.back();
-				else await browser.click(`${frame} [data-sheet-close]`);
-				await browser.wait(`${visible(EMPTY)} && ${absent(DETAIL)}`);
 				assert.equal(await browser.evaluate(absent(row)), true);
-				await moved(...(phone ? [] : ["traverseTo"]));
+				await moved("traverseTo");
 				await browser.wait(at(list));
 				const history = `${waiting} [role="tab"]:nth-child(2)`;
 				if (phone) assert.ok((await browser.box(history)).height >= 48, "History is a phone-sized target");

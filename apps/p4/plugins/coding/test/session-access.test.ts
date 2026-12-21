@@ -2,7 +2,7 @@
 // phone's width (400 px) and a desktop's (1300 px), on the coding world (Pi > p3 > Deploy fix, Loose ends at Pi) with
 // Ann an Editor of p3, Team infra (a group) and Kim given roles in Deploy fix, and a Private session, Secret, in p3 with
 // Kim in it. The rail marks p3 and Deploy fix with people (shared there) and Secret with a lock, Loose ends nothing.
-// Deploy fix's chip: nobody here, "2 with access"; Kim and Ann here (Ann from p3, not the session's), "Ann, Kim".
+// Deploy fix's chip: nobody here, "2 with access"; Kim and Ann here (Ann from p3, not the session's), "Ann and Kim".
 // Secret's: a lock, "Kim". The labels keep the access counts.
 
 import assert from "node:assert/strict";
@@ -82,11 +82,11 @@ const label = (w: CodingWorld) =>
 		`document.querySelector("[data-coding-here]")?.getAttribute("aria-label") ?? null`,
 	);
 
-/** The rail's access marks by row name. */
+/** The rail's access marks by row name (each in its row's line, at its end). */
 const marks = (w: CodingWorld) =>
 	w.page.browser.evaluate<Record<string, string>>(
 		`Object.fromEntries([...document.querySelectorAll("[data-coding-row]")].flatMap((row) => {
-			const mark = row.querySelector("[data-coding-access]");
+			const mark = row.parentElement.querySelector("[data-coding-access]");
 			return mark === null ? [] : [[row.querySelector("[data-coding-row-name]").textContent,
 				mark.dataset.codingAccess + ": " + mark.getAttribute("aria-label")]];
 		}))`,
@@ -123,7 +123,7 @@ for (const { name, viewport, phone } of LOOKS) {
 				assert.equal(await label(w), "Ann and Kim are here · Shared with 2 people or groups");
 				assert.equal(
 					await browser.evaluate(`document.querySelector("[data-coding-here]").textContent`),
-					"Ann, Kim",
+					"Ann and Kim",
 				);
 				await browser.settled("[data-coding-session]");
 				await browser.screenshot(join(SHOTS, `access-here-${name}.png`));

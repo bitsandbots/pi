@@ -1,6 +1,6 @@
 // The things store's request tables.
 
-import { arr, bool, int, json, lit, nul, obj, opt, str, union } from "@earendil-works/chord";
+import { arr, bool, evolveTable, int, json, lit, nul, obj, opt, str, union } from "@earendil-works/chord";
 import { EpochMs, PersonId, SessionId, SourceKey, WorkspaceId } from "../api/v1/shared/ids.ts";
 import { Source } from "./contract.ts";
 import { thingsPlugin } from "./plugin.ts";
@@ -15,8 +15,8 @@ import {
 import { RequestRuleData } from "./request-rules.ts";
 import type { Rung } from "./rungs.ts";
 
-/** A request's input, resolution rule, routing, and eventual outcome. */
-export const Requests = thingsPlugin.table("requests", {
+/** A request's input, resolution rule, routing, and eventual outcome, as version 1 stored it. */
+export const RequestsV1 = thingsPlugin.table("requests", {
 	version: 1,
 	columns: {
 		request: RequestId,
@@ -58,6 +58,13 @@ export const Requests = thingsPlugin.table("requests", {
 	},
 });
 
+/**
+ * Version 2: `notice`, whether settling tells the asking conversation (its type's at the raise: a type gone or changed
+ * by the settlement decides nothing; every older request did); no index of closed requests, which only their purge
+ * read (a closed request stays until its place's removal).
+ */
+export const Requests = evolveTable(RequestsV1, (t) => t.add("notice", bool({ default: true })).dropIndex("by_closed"));
+
 const Reply = union([
 	obj({ kind: lit("answer"), version: int(), value: RequestValue }),
 	obj({ kind: lit("decline"), why: opt(str()) }),
@@ -86,12 +93,26 @@ export const RequestForms = thingsPlugin.table("request-forms", {
 	key: ["type"],
 });
 
-/** One durable invocation's receipt for a Role request it created or joined. Retained with the request. */
+/**
+ * One durable invocation's receipt for an elevation ask (`role` "admin"), or an older Role ask, it created or joined.
+ * Retained with the request.
+ */
 export const RoleRequestInvocations = thingsPlugin.table("role-request-invocations", {
 	version: 1,
 	columns: { session: SessionId, workspace: WorkspaceId, role: str<Rung>(), invocation: str(), request: RequestId },
 	key: ["session", "workspace", "role", "invocation"],
 	indexes: { by_request: ["request"] },
+});
+
+/**
+ * A session's agents' last approved elevation ask (target §13): what any later ask of theirs renews, however long ago,
+ * so kept past the request itself; its place and how long it was given for (0: until taken back). Gone with the
+ * session's removal.
+ */
+export const ElevationApprovals = thingsPlugin.table("elevation-approvals", {
+	version: 1,
+	columns: { session: SessionId, request: RequestId, workspace: WorkspaceId, lasted: int() },
+	key: ["session"],
 });
 
 /** A worker request's conversation membership, with its confirmed card and settlement disposition. */

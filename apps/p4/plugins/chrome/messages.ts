@@ -12,6 +12,9 @@ const USED: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour:
 /** The day a sign-in was made. */
 const DAY: Intl.DateTimeFormatOptions = { dateStyle: "medium" };
 
+/** The English list in a sentence ("A, B, and C"): one formatter, made once. */
+const LIST = new Intl.ListFormat("en", { type: "conjunction" });
+
 /** The chrome's messages, by key. */
 export const messages = chromePlugin.messages({
 	en: {
@@ -20,8 +23,10 @@ export const messages = chromePlugin.messages({
 		// The app list (`app-tiles.tsx`): each row's way in, and the search above many apps.
 		launch: "Launch",
 		searchApps: "Search apps",
+		// The title bar's ⋯ (`title-bar-more.tsx`).
 		more: "More",
-		settings: "Settings",
+		// The next page of the sign-ins list (`me-sign-ins.tsx`).
+		loadMore: "Load more",
 		pluginCount: (count: number) => (count > 9 ? `${formatNumber(9)}+` : formatNumber(count)),
 		pluginsChanged: (count: number) => (count === 1 ? "1 plugin changed" : `${formatNumber(count)} plugins changed`),
 		restartNeeded: "Restart needed",
@@ -34,7 +39,10 @@ export const messages = chromePlugin.messages({
 		plugins: "Plugins",
 		// The owner's Policy page (`policy-page.tsx`): what the config files' `kinds` entries do.
 		policyTitle: "Policy",
-		policyAllApplied: "Everything the files set is applied",
+		policyAllApplied: "All settings applied",
+		policyEmpty: "No policy set",
+		policyReadFailed: "Can't read a policy file",
+		policyUsingPrevious: "Using the last readable version of a policy file",
 		policyNotApplied: (count: number) => (count === 1 ? "1 not applied" : `${count} not applied`),
 		policyDevice: "Device policy",
 		policyOrganization: "Your organization's policy",
@@ -43,19 +51,23 @@ export const messages = chromePlugin.messages({
 		policyAbsent: "Not set",
 		policyHeld: "Can't be read: its last good value applies. Read from:",
 		policyUnreadable: "Can't be read: what it restricts isn't available",
-		policyUnknownField: "a field this kind doesn't have",
+		policyUnknownField: "Unknown field",
 		policyLock: "lock",
-		policyPushed: "Pushed",
+		policyPushed: "Applied",
 		policyBeingApplied: "Being applied",
 		policyWaitingFor: (what: string) => `Waiting for ${what}`,
 		policyFailed: (why: string) => `Couldn't be applied: ${why}`,
-		policyLocked: (fields: string) => `Locked: ${fields}`,
+		policyLocked: (fields: readonly string[]) => `Locked: ${LIST.format(fields)}`,
 		policyHeldClosed: (why: string) => `Held closed: ${why}`,
 		policyReleased: (why: string) => `Not in force: ${why}`,
 		policyRestriction: (make: string, allow: number, deny: number) =>
 			`make: ${make}, ${allow} allowed, ${deny} denied`,
 		pluginsFailed: (count: number) => (count === 1 ? "1 plugin failed" : `${formatNumber(count)} plugins failed`),
-		restartWhy: (why: string) => `Restart needed: ${why} changed`,
+		// A base file changed (`file`, its folder and name), and how many more did.
+		restartWhy: (file: string, more: number) =>
+			more === 0
+				? `Restart needed: ${file} changed`
+				: `Restart needed: ${file} and ${more === 1 ? "1 other file" : `${formatNumber(more)} other files`} changed`,
 		changesToApply: (count: number) => (count === 1 ? "1 change to apply" : `${count} changes to apply`),
 		noChanges: "No changes pending",
 		applyChanges: (count: number) => (count === 1 ? "Apply 1 change" : `Apply ${count} changes`),
@@ -78,7 +90,8 @@ export const messages = chromePlugin.messages({
 		// The device policy over plugins on the Plugins page.
 		restartPolicyWhy: "Restart needed: device policy changed",
 		restartPolicy: "device policy",
-		policyChanged: (fields: string, origins: string) => `Device policy changed: ${fields} (${origins})`,
+		policyChanged: (fields: readonly string[], origins: readonly string[]) =>
+			`Device policy changed: ${LIST.format(fields)} (${LIST.format(origins)})`,
 		policyInvalid: "Device policy has a problem. The next start will refuse until it's fixed:",
 		policyCheck: "pi-roam config check says more.",
 		ownFolderOff: (origin: string) =>
@@ -125,23 +138,25 @@ export const messages = chromePlugin.messages({
 		switchOwed: (why: string) => `Switched, not on every host yet: ${why}. Apply, or switch again.`,
 		refusedUnknown: (name: string) => `No plugin is named ${name}.`,
 		cantSwitch: (plugin: string, why: string) => `${plugin} can't be switched: ${why}.`,
-		refusedAlso: (plugins: string) => `This switches ${plugins} too.`,
+		refusedAlso: (plugins: readonly string[]) => `This switches ${LIST.format(plugins)} too.`,
+		// A switch's refusals (the sentences above), in their order, joined as this language writes sentences one after
+		// another.
+		refusals: (sentences: readonly string[]) => sentences.join(" "),
 		alsoOffAsk: (title: string) => `Turn off ${title}?`,
 		alsoOffWhat: "Plugins left on run without it.",
-		alsoOffRow: (titles: string) => `Also turn off ${titles} (they need it)`,
-		offAct: (count: number) => `Turn off ${count} plugins`,
+		alsoOffRow: (titles: readonly string[]) => `Also turn off ${LIST.format(titles)} (they need it)`,
+		offAct: (count: number) => `Turn off ${formatNumber(count)} plugins`,
 		offOne: (title: string) => `Turn off ${title}`,
 		alsoOnAsk: (title: string) => `Turn on ${title}?`,
 		alsoOnWhat: "Left off, it runs without them.",
-		alsoOnRow: (titles: string) => `Also turn on ${titles} (it needs them)`,
-		onAct: (count: number) => `Turn on ${count} plugins`,
+		alsoOnRow: (titles: readonly string[]) => `Also turn on ${LIST.format(titles)} (it needs them)`,
+		onAct: (count: number) => `Turn on ${formatNumber(count)} plugins`,
 		onOne: (title: string) => `Turn on ${title}`,
 		refusedWhy: "Why it is refused",
 		shadowedBy: (folder: string) => `Shadowed by ${folder}: this Pi loads its own copy`,
 		morePlugins: "More plugins",
 		pluginState: "State",
 		pluginFolder: "Folder",
-		pluginRuns: "Runs on",
 		// A plugin's view (`plugin-view.tsx`).
 		pluginVersion: "Version",
 		pluginOrigin: "From",
@@ -171,7 +186,10 @@ export const messages = chromePlugin.messages({
 		recheckAmbiguous: "Two folders claim this plugin's name: remove or rename one of them, then Apply.",
 		recheckShadowed: "The Pi's own copy shadows this one: check that one again.",
 		recheckGone: "This folder isn't listed any more.",
-		failsOn: (host: string) => `Fails on ${host}`,
+		// A plugin's failure lines, by the host they failed on.
+		failsOnServer: "Fails on the server",
+		failsOnPage: "Fails on the page",
+		failsOnSession: "Fails in a session",
 		// The errors people's pages hit in a plugin's page code: its row's line, its view's list.
 		pageErrorsCount: (count: number) => (count === 1 ? "1 page error" : `${formatNumber(count)} page errors`),
 		pageErrors: "Page errors",
@@ -181,9 +199,6 @@ export const messages = chromePlugin.messages({
 			`${count === 1 ? "Once" : `${formatNumber(count)} times`} in ${pages === 1 ? "1 page" : `${formatNumber(pages)} pages`}`,
 		pageErrorFrom: (name: string, owner: boolean, at: number) =>
 			`From ${name === "" ? "someone" : name}${owner ? " (owner)" : ""} · last ${formatTime(at, USED)}`,
-		hostServer: "the server",
-		hostPage: "the page",
-		hostSession: "a session",
 		// The plugin sources on the Plugins page (`add-plugin.tsx`, `source-section.tsx`, `plugins-page.tsx`).
 		addPlugin: "Add plugin",
 		addPluginSource: "Source",
@@ -212,7 +227,7 @@ export const messages = chromePlugin.messages({
 		listedFile: (file: string) => `Listed in ${file}`,
 		listedAdmin: "Required by device policy",
 		alsoAddedHere: "also added here",
-		alsoFrom: (names: string) => `Also from this source: ${names}`,
+		alsoFrom: (names: readonly string[]) => `Also from this source: ${LIST.format(names)}`,
 		requested: (wanted: string) => `Requested ${wanted}`,
 		requestedRunning: (wanted: string, running: string) => `Requested ${wanted}, running ${running}`,
 		stepLooking: "Looking up…",
@@ -235,13 +250,14 @@ export const messages = chromePlugin.messages({
 		retrying: "Retrying…",
 		remove: "Remove",
 		removeAsk: (label: string) => `Remove ${label}?`,
-		removeWhat: (names: string) => `Its plugins stop (${names}); their data stays.`,
+		removeWhat: (names: readonly string[]) => `Its plugins stop (${LIST.format(names)}); their data stays.`,
 		removeWhatNone: "Its plugins stop; their data stays.",
 		neededBy: (plugin: string, requires: string) => `${plugin} needs ${requires}`,
 		dismiss: "Dismiss",
-		updateAll: (count: number) => `Update all (${count})`,
+		updateAll: (count: number) => `Update all (${formatNumber(count)})`,
 		updatingAll: "Updating…",
-		checkForUpdates: "Check for updates",
+		pluginUpdates: "Plugin updates",
+		checkNow: "Check now",
 		checking: "Checking…",
 		checkedAt: (time: number) => `Checked ${formatTime(time, USED)}`,
 		notChecked: "Not checked yet",
@@ -280,7 +296,8 @@ export const messages = chromePlugin.messages({
 		role: "Role",
 		member: "Person",
 		groups: "Groups",
-		noGroups: "None",
+		// The person's groups by name, listed as this language lists them; in no group: the word for none.
+		groupNames: (names: readonly string[]) => (names.length === 0 ? "None" : LIST.format(names)),
 		close: "Close",
 		back: "Back",
 		preferences: "Preferences",

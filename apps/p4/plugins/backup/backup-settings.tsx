@@ -9,9 +9,10 @@
 // off.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import { type FolderPath, thingsMessages, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type FolderPath, idOf, thingsMessages, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
+import { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import {
 	ActionRow,
 	ErrorLine,
@@ -25,6 +26,7 @@ import {
 	useAction,
 	useComponent,
 	useHeld,
+	useLinks,
 	useLockedFields,
 	useMe,
 	useMessages,
@@ -32,6 +34,8 @@ import {
 	useScreenId,
 	useSheet,
 	useTargetNames,
+	useThing,
+	useThings,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { RecoveryKeyRow } from "@earendil-works/p4/v1/web/secrets";
@@ -52,6 +56,14 @@ import { BackupsList, type SessionBackupRow, type StateKind } from "./own.ts";
 
 /** The states, in the order the part lists them. */
 const STATES: readonly StateKind[] = ["synced", "retrying", "paused", "stopped"];
+
+/** Each state's label over its count of sessions and title of their sheet: its own key, as it agrees with sessions. */
+const COUNT_LABELS = {
+	synced: "sessionsSynced",
+	retrying: "sessionsRetrying",
+	paused: "sessionsPaused",
+	stopped: "sessionsStopped",
+} as const satisfies Record<StateKind, string>;
 
 /** What the Settings part reads of the backup thing: Manage's overview. */
 export const SETTINGS_READ = ["enabled", "target", "counts"] as const;
@@ -127,12 +139,15 @@ export function BackupSettings({
 					data={{ "data-backup-target": "" }}
 					label={t("where")}
 				/>
-				{fixed("target") || target?.type === "radius" ? null : (
-					<ActionRow
-						data={{ "data-backup-radius": "" }}
-						disabled={action.pending}
-						label={t("useRadius")}
-						onChoose={() => action.run((ctx) => manage.setTarget({ type: "radius", settings: {} }, ctx))}
+				{readOnly || (fixed("target") && target?.type !== "radius") ? null : (
+					<RadiusTarget
+						workspace={workspace}
+						pending={action.pending}
+						choose={
+							fixed("target") || target?.type === "radius"
+								? undefined
+								: () => action.run((ctx) => manage.setTarget({ type: "radius", settings: {} }, ctx))
+						}
 					/>
 				)}
 				{fixed("target") || target === null ? null : (
@@ -149,13 +164,60 @@ export function BackupSettings({
 					{words.t("policyLocked", locks.by)}
 				</RowNote>
 			)}
-			{fixed("target") ? null : <RowNote>{t("newPlace")}</RowNote>}
 			<ErrorLine text={action.error} />
+			{fixed("target") ? null : <RowNote>{t("newPlace")}</RowNote>}
 			{enabled && !readOnly ? <SaveRecoveryKey /> : null}
 			{target === null ? null : (
 				<Sessions backup={thing} counts={counts} target={target.target} workspace={workspace} />
 			)}
 		</div>
+	);
+}
+
+/** Only the owner can sign the Pi in. A delegated manager can still choose a signed-in target. */
+function RadiusTarget({
+	workspace,
+	pending,
+	choose,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly pending: boolean;
+	readonly choose: (() => void) | undefined;
+}) {
+	const { t } = useMessages(messages);
+	const me = useMe();
+	const links = useLinks();
+	// Backup and Radius connection are both fixed in Global. Its listing respects the reader's grants.
+	const listed = useThings(workspace, { kind: RadiusAccount });
+	const row = listed.kind === "ready" ? listed.rows[0] : undefined;
+	const account = useThing(RadiusAccount, workspace, row === undefined ? undefined : idOf(RadiusAccount, row), [
+		"account",
+	]);
+	const owner = me?.kind === "person" && me.owner;
+	const pick =
+		choose === undefined ? null : (
+			<ActionRow data={{ "data-backup-radius": "" }} disabled={pending} label={t("useRadius")} onChoose={choose} />
+		);
+	// Manage on Backup alone allows a target choice. Only a known sign-out should replace it with setup.
+	if (row === undefined || account.kind !== "ready") {
+		const lookup = row === undefined ? listed : account;
+		if (pick === null || lookup.kind === "loading") return null;
+		const error = lookup.kind === "failed" ? lookup.error : lookup.kind === "unavailable" ? lookup.why : undefined;
+		return (
+			<>
+				{pick}
+				<ErrorLine text={error} />
+			</>
+		);
+	}
+	if (account.held.data.account.status === "signedIn") return pick;
+	return (
+		<ValueRow
+			data={{ "data-backup-radius-setup": "" }}
+			label={t("radius")}
+			description={t(owner ? "radiusSetup" : "radiusOwner")}
+			href={owner ? links.href({ kind: "thing", workspace, thing: row.thing }, { kind: "settings" }) : undefined}
+		/>
 	);
 }
 
@@ -199,7 +261,7 @@ function Sessions({ counts, ...place }: Place & { readonly counts: Counts }) {
 					<ValueRow
 						data={{ "data-backup-state": each }}
 						key={each}
-						label={t(each)}
+						label={t(COUNT_LABELS[each])}
 						onChoose={
 							counts[each] === 0
 								? undefined
@@ -208,12 +270,12 @@ function Sessions({ counts, ...place }: Place & { readonly counts: Counts }) {
 										sheet.open(SESSIONS);
 									}
 						}
-						value={<span data-backup-count={each}>{counts[each]}</span>}
+						value={<span data-backup-count={each}>{t("stateCount", counts[each])}</span>}
 					/>
 				))}
 			</RowList>
 			{sheet.isOpen(SESSIONS) ? (
-				<SheetFrame onClose={sheet.close} title={t(state)}>
+				<SheetFrame onClose={sheet.close} title={t(COUNT_LABELS[state])}>
 					<SessionsIn {...place} state={state} />
 				</SheetFrame>
 			) : null}
@@ -263,6 +325,7 @@ const SessionsIn = memo(function SessionsIn({
 	const action = useAction(held);
 	// A new array each render is fine: the hook compares the ids one by one.
 	const names = useTargetNames({ workspaces: held?.data.list.rows.map((row) => row.session) });
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (held === undefined) return null;
 	const { list } = held.data;
 	return (
@@ -282,6 +345,7 @@ const SessionsIn = memo(function SessionsIn({
 					{t("more")}
 				</Button>
 			) : null}
+			<ErrorLine text={action.error} />
 		</Stack>
 	);
 });
@@ -305,7 +369,7 @@ const SessionLine = memo(function SessionLine({
 		<li className={styles.row} data-backup-session={row.session}>
 			<Text>{name ?? t("aSession")}</Text>
 			<Text className={styles.detail}>
-				<StateText state={row.state} />
+				<StateText state={row.state} subject="session" />
 			</Text>
 			{detailsOf(row.state) === "" ? null : (
 				<Text className={styles.detail} data-backup-details="">
@@ -320,22 +384,31 @@ const SessionLine = memo(function SessionLine({
 /** Where a store stands now as text: `uploading`, or its state's. */
 function NowText({ now }: { readonly now: BackupNow }) {
 	const { t } = useMessages(messages);
-	return now.kind === "uploading" ? t("uploading") : <StateText state={now} />;
+	return now.kind === "uploading" ? t("uploading") : <StateText state={now} subject="pi" />;
 }
 
+/**
+ * The keys of the state texts that agree with their subject, one session or this Pi (in French a session is feminine,
+ * the Pi masculine).
+ */
+const SUBJECT_KEYS = {
+	session: { synced: "sessionSynced", stoppedWhy: "sessionStoppedWhy" },
+	pi: { synced: "piSynced", stoppedWhy: "piStoppedWhy" },
+} as const;
+
 /** A state's text: its kind, with its reason or problem (in the reader's language) where it has one. */
-function StateText({ state }: { readonly state: BackupState }) {
+function StateText({ state, subject }: { readonly state: BackupState; readonly subject: keyof typeof SUBJECT_KEYS }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	switch (state.kind) {
 		case "synced":
-			return t("synced");
+			return t(SUBJECT_KEYS[subject].synced);
 		case "retrying":
 			return t("retryingWhy", text(state.problem.message));
 		case "paused":
 			return t(state.reason === "off" ? "pausedOff" : "pausedNoTarget");
 		case "stopped":
-			return t("stoppedWhy", text(state.problem.message));
+			return t(SUBJECT_KEYS[subject].stoppedWhy, text(state.problem.message));
 	}
 }
 

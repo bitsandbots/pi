@@ -24,7 +24,11 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
   chrome's `ChromeChoice`). The fallback is data (`JsonValue` or `undefined`): the context keeps the first ask's for the
   page's life, so a function there would keep that plugin generation's code after every apply. Callbacks go in a
   provider's value.
-- Texts come from `messages.ts` (`useMessages(messages).t`).
+- Texts come from `messages.ts` (`useMessages(messages).t`). A part of the page inside a sentence (a picker, a chip, a
+  name in bold) is a value of its message: pass `slot(index)` (`/v1/web`) for it and draw the text with
+  `<Sentence text slots />`, which puts each part where the language put its slot and keeps it mounted while the
+  sentence changes shape; `sentenceParts(text)` cuts the text into words and slots for a sentence drawn otherwise
+  (`plugins/coding/start-where.tsx`, `plugins/home/caption.tsx`). Recipe: "I want texts in the reader's language".
 - A heavy library in base page code (`src/web/page.tsx` and what it imports: a formula renderer, a highlighter) loads
   with a literal `import("katex")`: Chord builds it as a chunk of its own, fetched at the first call, sharing the page's
   modules (one React). A fully dynamic `import(x)` fails the build, naming its file, also in a package the base
@@ -326,7 +330,7 @@ list of places is counted separately: nothing drawn waits for its answer.
 
 - Page-wide data (the person, Pi, the owner's plugins) is a `pageHold(self, Hold)`: a component that holds through
   `useHeld` and renders nothing, rendered by the frame from the page's start. It goes out in the first wave.
-  The things plugin holds `PublicBase` this way: Copy link in a view or the coding rail reads the same live
+  The things plugin holds `PublicBase` this way: Copy link in a view and drags from the coding rail read the same live
   reference through `usePublicHref()` without fetching it on each open. The hook answers `undefined` until that
   answer is in, and Copy link is offered only then (the command menu, open meanwhile, offers it once it is); a drag
   carrying a link (a rail row, a sent chip) uses the page's own address until then, never held back.
@@ -1249,7 +1253,7 @@ type PlaceEntry = {
 };
 ```
 
-`order` is on a registry only where its owner's entries sit among the plugins' (the coding rail's Search 2, Inbox 4,
+`order` is on a registry only where its owner's entries sit among the plugins' (the coding rail's Search 2,
 Pinned 10, Places 50; This Pi's Plugins 10, Policy 11: each owner documents its numbers with the registry, so a plugin
 places itself between them); everywhere else entries come in plugin order. The place registries: `CodingRailSections`
 (`/v1/web/coding`: the rail's `header` and `body`), `SessionParts` (`/v1/web/transcript`: a session frame's `header`, a
@@ -1261,7 +1265,9 @@ Policy 11 among them, or in `things`, after Pi's things), `MachineSettingsParts`
 of every machine's Settings part) and `PublicAddressParts` (`/v1/web/things`: where a link would work only on this
 device, under an invite link at `invite`, drawn by the things plugin's invite sheet, and in "Sign in another device" at
 `device`, drawn by the sign-in plugin's panel; by `order`, though no entry is the drawer's own, so that Radius's way,
-10, comes before Public address's, 20, whatever the folders' order).
+10, comes before Public address's, 20, whatever the folders' order) and `ShareParts` (`/v1/web/things`: what access
+given here lets people do through a plugin, atop Share at `share` and in an invite link's sheet at `invite`, each part
+given `{ workspace, thing? }`; by `order`).
 
 ```tsx
 self.contribute(CodingRailSections, [{ slot: "body", part: "acme.boards.recent", order: 30, component: Recent }]);

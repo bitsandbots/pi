@@ -8,7 +8,7 @@ import { plugin, type RouteShape } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type ReactNode, useContext, useLayoutEffect } from "react";
 import { ChromeChoice, SharedPhoneBar } from "./chrome-choice.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 export { Theme } from "./preferences.ts";
 export { rememberedTheme } from "./remembered-theme.ts";
@@ -130,8 +130,9 @@ export type TitleBarEntry = { readonly id: string | undefined; readonly node: Re
  * owner), `connection` (the page's connection, empty while connected) and `account` (the person's account; in a phone
  * bar shared with the host, the menu of Home, Profile and the app's row); and at its start `home`, the Pi mark, a link to
  * Home (`null` where the app draws its own way there: an app sharing the top row or the phone bar, the coding app's
- * rail). `BuiltIn` is the built-in view: a replacement may render it with a model of its own (items left out or placed
- * elsewhere, a piece dropped).
+ * rail; and in a host, the Radius shell or the macOS and Windows apps, which draws its own Home button). `BuiltIn` is
+ * the built-in view: a replacement may render it with a model of its own (items left out or placed elsewhere, a piece
+ * dropped).
  */
 export type TitleBarViewProps = {
 	readonly form: "desktop" | "phone" | "row";

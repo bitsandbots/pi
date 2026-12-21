@@ -3,11 +3,12 @@
 // owner, each session with its agent thing (`test/agent-stand-in.ts`); the page's root the chrome's (`PageRoot`), with
 // the chrome's, the coding plugin's, the things', the layout's and the preferences' real page facets (the mentions
 // plugin's for its registry), at an address; `ThingPlace` answering where each thing of the tree lives; who is here in
-// a session and the owner's plugins served quiet (no one, nothing changed), so no hold of the frame waits unbound; a
-// pick from the session area's "+" menu (`addView`). The coding plugin's tests and those of plugins drawn in its frame
-// (the subagents') use it.
+// a session, the owner's plugins and the dock's elevations served quiet (no one, nothing changed, none), so no hold of
+// the frame waits unbound; a pick from the session area's "+" menu (`addView`). The coding plugin's tests and those of
+// plugins drawn in its frame (the subagents') use it.
 
 import {
+	AgentElevation,
 	allow,
 	type Context,
 	constant,
@@ -19,6 +20,7 @@ import {
 	type P4Principal,
 	type PluginFacet,
 	RequestInbox,
+	SessionElevations,
 	type SessionId,
 	sessionOf,
 	type ThingId,
@@ -95,7 +97,13 @@ function tree(more: Extras): StandInPlace {
 				makes: [SessionWorkspace.name, ...(more.p3Makes ?? [])],
 				...(more.p3OpensWith === undefined ? {} : { opensWith: more.p3OpensWith }),
 				things: more.thingsInP3 ?? [],
-				children: [sessionPlace(DEPLOY_FIX, "Deploy fix", more.thingsInDeployFix), ...(more.inP3 ?? [])],
+				children: [
+					{
+						...sessionPlace(DEPLOY_FIX, "Deploy fix", more.thingsInDeployFix),
+						...(more.deployFixMakes === undefined ? {} : { makes: more.deployFixMakes }),
+					},
+					...(more.inP3 ?? []),
+				],
 			},
 			sessionPlace(LOOSE, "Loose ends", more.thingsInLoose),
 			...(more.inPi ?? []),
@@ -130,6 +138,8 @@ export type Extras = {
 	readonly piMakes?: StandInPlace["makes"];
 	/** The kinds p3 makes besides sessions. */
 	readonly p3Makes?: readonly KindName[];
+	/** The kinds the session Deploy fix offers to make (by default none). */
+	readonly deployFixMakes?: StandInPlace["makes"];
 	/** What Pi opens with (by default the coding app; `null`: nothing). */
 	readonly piOpensWith?: OpensWith | null;
 };
@@ -174,6 +184,22 @@ function quiet(status: StandInValue<PluginsStatus>): readonly StandIn[] {
 const NO_COMMAND_MENU = {
 	name: "test.no-command-menu",
 	facet: defineFacet((host) => host.serve(CommandMenuOpener, { compose: () => undefined })),
+};
+
+/** The session dock's elevations (`SessionElevations`): none, so its hold never waits unbound under a slow run. */
+const NO_ELEVATIONS: StandIn = {
+	serve: (host) => {
+		const listed = standInRows("elevations", ordered(AgentElevation, { key: ["at"] }), []);
+		listed.serve(host);
+		host.serve(
+			SessionElevations,
+			(_params, _principal, _admitted, self) => ({
+				elevations: listed.list(self, "elevations").value,
+				takeBack: async () => null,
+			}),
+			{ admit: () => constant(allow({})) },
+		);
+	},
 };
 
 const EMPTY_INBOX: StandIn = {
@@ -247,7 +273,9 @@ export async function codingStandIns(
 		readonly pluginsStatus?: StandInValue<PluginsStatus>;
 		/** The Inbox's own server object, empty unless the case supplies it. */
 		readonly requestInbox?: StandIn;
-		/** The Pi's public origin (`PublicBase`; by default none: links at the page's own). */
+		/** The session dock's elevations (`SessionElevations`), none unless the case supplies them. */
+		readonly sessionElevations?: StandIn;
+		/** The Pi's public base (`PublicBase`; by default none: links at the page's own). */
 		readonly publicBase?: string;
 		/** The contracts whose holds fail from the page's first render (`behavior.failHolds`), with the test's words. */
 		readonly failHolds?: readonly { readonly name: string }[];
@@ -264,6 +292,7 @@ export async function codingStandIns(
 				thingPlaces(world),
 				...quiet(options.pluginsStatus ?? standInValue<PluginsStatus>({ kind: "none" })),
 				options.requestInbox ?? EMPTY_INBOX,
+				options.sessionElevations ?? NO_ELEVATIONS,
 				...(options.conversations ?? []).map(({ standIn }) => standIn),
 				...(options.serve ?? []),
 			],

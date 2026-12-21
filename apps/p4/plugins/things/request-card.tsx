@@ -1,10 +1,18 @@
 // The same live request and form in an entry and its full answering sheet.
 
 import { Button, Card, Chip, Heading, Notice, Stack, Text } from "@earendil-works/elanor-react";
-import { checkValue, type RequestView, type Static } from "@earendil-works/p4/v1";
+import {
+	checkValue,
+	type MessagesOf,
+	NO_TIME,
+	type RequestView,
+	type Static,
+	type Translator,
+} from "@earendil-works/p4/v1";
 import {
 	type ChoiceFormProps,
 	type RequestCard,
+	type RequestSettlement,
 	RequestSheet,
 	SheetFrame,
 	useMessages,
@@ -14,8 +22,8 @@ import {
 	useSheet,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { AskRole } from "@earendil-works/p4/v1/web/kit";
-import type { ComponentProps, ReactNode } from "react";
+import { AskElevation, AskRole, ElevationAnswer } from "@earendil-works/p4/v1/web/kit";
+import { type ComponentProps, type ReactNode, useLayoutEffect, useRef } from "react";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import styles from "./request-card.module.css";
 import { SheetTitleIcon } from "./sheet-frame.tsx";
@@ -71,7 +79,18 @@ export function RequestCardView({ request, at }: ComponentProps<typeof RequestCa
 	const { t } = useMessages(page);
 	const state = useRequest(request, { at });
 	const sheet = useSheet();
-	const { view, title, icon: Icon } = state;
+	// The last read stays shown while a reread is on its way (an answer just sent): no flash of the placeholder.
+	const { shown: view, title, icon: Icon } = state;
+	const reply = view?.youDeclined ? "declined" : view?.youAnswered ? "answered" : undefined;
+	const replyAtOpen = useRef<typeof reply>(undefined);
+	const openSheet = () => {
+		replyAtOpen.current = reply;
+		sheet.open("request");
+	};
+	// A request may stay open for other people or settle without a reply from this person.
+	useLayoutEffect(() => {
+		if (sheet.isOpen("request") && reply && reply !== replyAtOpen.current) sheet.close();
+	}, [sheet, reply]);
 	const text = useMessageText();
 	const label = title === undefined ? t("requestTitle") : typeof title === "string" ? title : text(title);
 	const shown = view?.available ? view : undefined;
@@ -98,7 +117,8 @@ export function RequestCardView({ request, at }: ComponentProps<typeof RequestCa
 					{state.renderDescription(shown)}
 				</RequestSummary>
 			)}
-			{state.renderForm(() => sheet.open("request"))}
+			{shown && state.settled && <SettledLine type={shown.type} settled={state.settled} />}
+			{state.renderForm(openSheet)}
 			{sheet.isOpen("request") ? (
 				<SheetTitleIcon.Provider value={icon}>
 					<SheetFrame title={label} onClose={sheet.close}>
@@ -112,18 +132,69 @@ export function RequestCardView({ request, at }: ComponentProps<typeof RequestCa
 	);
 }
 
-function sheetStatus({ view, canAnswer }: ReturnType<typeof useRequest>): keyof typeof statusMessage {
+/**
+ * Who settled a request and how, under its words: "Declined by Ada", "Ada answered: Yes", "Answered by Ada". A role or
+ * elevation granted says it in its own decision line; an expiry or a closing only in the status chip.
+ */
+function SettledLine({ type, settled }: { readonly type: string; readonly settled: RequestSettlement }) {
+	const { t } = useMessages(page);
+	const grant = (type === AskRole.name || type === AskElevation.name) && settled.kind === "resolved";
+	if (grant || settled.by === undefined) return null;
+	const { name } = settled.by;
+	const { answer } = settled;
+	const words =
+		settled.kind === "declined"
+			? t("requestDeclinedBy", name)
+			: settled.kind !== "resolved"
+				? undefined
+				: answer === undefined
+					? t("requestAnsweredBy", name)
+					: t("requestAnsweredWith", name, answerWords(answer, t));
+	return words === undefined ? null : (
+		<Text className={styles.reason} data-request-settled="">
+			{words}
+		</Text>
+	);
+}
+
+/** An answer's words: a choice's button label (Yes, No, Allow, or its own), or the text written. */
+function answerWords(
+	answer: NonNullable<RequestSettlement["answer"]>,
+	t: Translator<(typeof page)["namespace"], MessagesOf<typeof page>>,
+): string {
+	return answer.kind === "text" ? answer.text : choiceWords(answer.label, t);
+}
+
+/** A default form's choice's words: none is Allow, a boolean Yes or No, else its own label. The form's buttons too. */
+function choiceWords(
+	label: boolean | string | undefined,
+	t: Translator<(typeof page)["namespace"], MessagesOf<typeof page>>,
+): string {
+	return label === undefined
+		? t("requestAllow")
+		: typeof label === "boolean"
+			? t(label ? "requestYes" : "requestNo")
+			: label;
+}
+
+function sheetStatus({
+	view: fresh,
+	shown: view,
+	canAnswer,
+}: ReturnType<typeof useRequest>): keyof typeof statusMessage {
 	const outcome = view?.outcome?.kind;
 	if (outcome === "expired" || outcome === "closed" || outcome === "declined") return outcome;
 	if (view?.youDeclined) return "declined";
 	if (view?.youAnswered) return "answered";
 	if (outcome === "resolved") return "settled";
-	return canAnswer ? "open" : "readOnly";
+	// While a reread is on its way the last read's state stays: its actions only wait.
+	return canAnswer || (fresh === undefined && view?.canAnswer === true) ? "open" : "readOnly";
 }
 
 export function RequestSheetView({ state, requester, navigation }: ComponentProps<typeof RequestSheet>) {
 	const { t } = useMessages(page);
-	const { view } = state;
+	// The last read stays shown while a reread is on its way; only the form waits for a fresh one.
+	const { shown: view } = state;
 	const status = sheetStatus(state);
 
 	return (
@@ -172,6 +243,17 @@ function RequestSummary({
 				</Heading>
 				{view.why && <Text className={styles.reason}>{view.why}</Text>}
 			</Stack>
+			{view.type === AskElevation.name && view.available && (
+				<Stack align="stretch" gap="xSmall">
+					{/* Only the current authorized label may identify the agent receiving access. */}
+					<Text className={styles.words} data-role-request-beneficiary="">
+						{view.asker === "Agent"
+							? t("requestElevationAsksHidden", view.place)
+							: t("requestElevationAsks", view.asker, view.place)}
+					</Text>
+					<ElevationDecision view={view} />
+				</Stack>
+			)}
 			{view.type === AskRole.name && view.available && (
 				<Stack align="stretch" gap="xSmall">
 					{/* Only the current authorized label may identify the agent receiving access. */}
@@ -195,7 +277,33 @@ function RoleDecision({ view }: { readonly view: RequestView }) {
 	return <RoleApproved grant={grant} respondent={respondent} at={view.outcome.at} />;
 }
 
+function ElevationDecision({ view }: { readonly view: RequestView }) {
+	const { t } = useMessages(page);
+	if (view.outcome === null) return <Text className={styles.reason}>{t("requestRoleElectorate")}</Text>;
+	if (view.outcome.kind !== "resolved" || checkValue(ElevationAnswer, view.outcome.result) !== undefined) return null;
+	// The server only projects the actual grant to readers with Share where it was given.
+	const grant = view.outcome.result as Static<typeof ElevationAnswer>;
+	const respondent = view.answers?.find(({ answer }) => answer !== null)?.name;
+	return <ElevationApproved grant={grant} respondent={respondent} />;
+}
+
 const INFO = ["info"] as const;
+
+function ElevationApproved({
+	grant,
+	respondent,
+}: {
+	readonly grant: Static<typeof ElevationAnswer>;
+	readonly respondent: string | undefined;
+}) {
+	const { t } = useMessages(page);
+	const names = useNames();
+	const hold = useWorkspace(grant.workspace, INFO);
+	const info = hold.kind === "ready" ? hold.held.data.info : undefined;
+	const place = info?.present ? names.place(info.kind, info.name) : "";
+	const until = grant.until === NO_TIME ? null : grant.until;
+	return <Text className={styles.reason}>{t("requestElevationApproved", place, respondent ?? "", until)}</Text>;
+}
 
 function RoleApproved({
 	grant,
@@ -268,13 +376,7 @@ export function ChoiceFormView({ choices, pending, canAnswer, answer, decline, f
 	const yesNo = choices.length === 2 && choices[0]?.label === true && choices[1]?.label === false;
 	const ordered = yesNo ? choices.toReversed() : choices;
 	const labels = choiceLabels(
-		ordered.map(({ label }) =>
-			label === undefined
-				? t("requestAllow")
-				: typeof label === "boolean"
-					? t(label ? "requestYes" : "requestNo")
-					: label,
-		),
+		ordered.map(({ label }) => choiceWords(label, t)),
 		t("requestDecline"),
 	);
 	return (

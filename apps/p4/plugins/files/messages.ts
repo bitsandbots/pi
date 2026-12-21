@@ -18,7 +18,7 @@ export const messages = filesPlugin.messages({
 		openFolder: "Open in Files",
 		loading: "Loading…",
 		empty: "This folder is empty.",
-		more: "More",
+		more: "Load more",
 		download: "Download",
 		/** The folder's region, where files dropped are uploaded. */
 		folder: "Folder",
@@ -47,14 +47,16 @@ export const messages = filesPlugin.messages({
 		failedRetry: (why: string) => `${why} · Retry`,
 		uploadRefused: "You may not upload here.",
 		uploadFailed: "The upload failed.",
+		/** Why nothing attaches in the composer here, a sentence said alone (a send handed over comes back with it). */
+		attachRefused: "You may not upload to this machine.",
+		attachNowhere: "There is no machine to upload to.",
 		/**
-		 * Why a file attached in the composer didn't upload, in a few words (the composer says "<name> didn't upload:
-		 * …").
+		 * Why a file attached in the composer didn't upload, each the whole sentence with the file's name: the composer
+		 * says it in the failures' notice (after other files' sentences) and in the file's tooltip.
 		 */
-		attachRefused: "you may not upload to this machine",
-		attachNowhere: "no machine to upload to",
-		attachLost: "connection lost",
-		attachAnswered: (status: number) => `the machine answered ${status}`,
+		attachDenied: (name: string) => `${name} didn't upload: you may not upload to this machine.`,
+		attachLost: (name: string) => `${name} didn't upload: the connection was lost.`,
+		attachAnswered: (name: string, status: number) => `${name} didn't upload: the machine answered ${status}.`,
 		tooLarge: "This file can't be shown here.",
 		/** A picture whose bytes didn't come. */
 		imageFailed: "This picture can't be shown.",
@@ -82,16 +84,20 @@ export const messages = filesPlugin.messages({
 		/** The viewers' menu, and its trigger's name for a screen reader with the one shown. */
 		viewers: "Show as",
 		viewersOf: (shown: string) => `Show as: ${shown}`,
-		notFound: "This file or folder is not here.",
-		notFolder: "This is not a folder.",
-		notFile: "This is not a file.",
-		notPage: "This is not an HTML page.",
+		notFound: "This file or folder isn't here.",
+		notFolder: "This isn't a folder.",
+		notFile: "This isn't a file.",
+		notPage: "This isn't an HTML page.",
 		noSignIn: "Sign in again to download.",
 		noMachine: "No machine is available to you here.",
 		/** A path a person with Read on the machine (not Use) names outside the place's folders. */
 		outsideFolders: "Only people who may use this machine can open files outside this place's folders.",
 		/** An upload by a person with Read on the machine (not Use): only a message's attachments land. */
 		viewOnly: "Only people who may use this machine can upload here.",
+		/** A folder made by a person with Read on the machine (not Use). */
+		makeNeedsUse: "Only people who may use this machine can make folders here.",
+		/** A path full by another system than the machine's (`C:\work` on a POSIX machine). */
+		notFullPath: "This isn't a full path on this machine.",
 		unreachable: "This machine can't be reached now.",
 		/** A machine's failure, in its own words. */
 		failed: (detail: string) => `The machine said: ${detail}`,

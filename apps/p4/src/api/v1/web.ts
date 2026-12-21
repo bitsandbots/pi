@@ -29,6 +29,7 @@ export { ArrowBackIcon } from "@earendil-works/elanor-icons-react/arrow-back";
 export { ArrowDownwardIcon } from "@earendil-works/elanor-icons-react/arrow-downward";
 export { ArrowUpwardIcon } from "@earendil-works/elanor-icons-react/arrow-upward";
 export { AutoAwesomeIcon } from "@earendil-works/elanor-icons-react/auto-awesome";
+export { BoltIcon } from "@earendil-works/elanor-icons-react/bolt";
 export { BuildIcon } from "@earendil-works/elanor-icons-react/build";
 export { CalendarMonthIcon } from "@earendil-works/elanor-icons-react/calendar-month";
 export { CallSplitIcon } from "@earendil-works/elanor-icons-react/call-split";
@@ -275,6 +276,7 @@ export {
 	useScreenId,
 	type ViewRoute,
 } from "./web/route.ts";
+export { Sentence, type SentencePart, type SentenceProps, sentenceParts, slot } from "./web/sentence.ts";
 export { type Sheet, useSheet } from "./web/sheet.ts";
 export { TextEditor, type TextEditorProps } from "./web/text-editor.ts";
 export { useNarrowViewport } from "./web/viewport.ts";
@@ -335,4 +337,4 @@ export {
 	RequestSheet,
 	requestForm,
 } from "../../things/request-forms.ts";
-export { useRequest } from "../../things/use-request.ts";
+export { type RequestSettlement, useRequest } from "../../things/use-request.ts";

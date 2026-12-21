@@ -1,6 +1,8 @@
 // The coding app in a browser on the real server: the session, the project and the start drawn on a phone (the
-// session's real composer and transcript, the project's start in its folder, the drawer); a session archived while
-// shown going up to its place, its row back after Restore; the session's flat Settings tab from its rail row on a phone,
+// session's real composer and transcript, the project's start in its folder, the drawer); the start screen where the
+// reader's role makes no session (a guest at Pi: her session opened in its stead; a Viewer of a project there: why, no
+// composer; an Editor of a project at Pi: Where picking it, the composer back); a session archived while
+// shown going up to its place, its row back after Restore; the session's Settings tab from its rail row on a phone (its things grouped as on a place's face),
 // opening a thing's Settings in a drawer over the list and closing it, or in the same tab on desktop; a guest below Pi
 // drawn in the app; a project made with the rail's + New (its folder picked in the folder picker) opened in the app. A
 // place's Settings face in the app: no Move, Archive or Delete (its rail row has them), a thing's row opening the
@@ -20,7 +22,7 @@ import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { codingWorld } from "../../../test/coding-world.ts";
-import { pathTo, pickHome } from "../../../test/page-tools.ts";
+import { commandRow, menuClosed, pathTo, pickHome } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { fills, setTitlebarArea, titlebarAreas } from "../../../test/titlebar-area.ts";
 
@@ -104,7 +106,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("opens a Session Settings drawer over the flat list and returns to it (phone)", async () => {
+	it("opens a Session Settings drawer over the grouped list and returns to it (phone)", async () => {
 		const w = await codingWorld(PHONE, "dark");
 		try {
 			const { browser } = w.page;
@@ -132,8 +134,12 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await browser.click(`[data-coding-drawer] [data-coding-item='${w.deployFix}'] [data-coding-more]`);
 			await browser.click("[data-coding-action='pi.coding.settings']");
 			const face = '[data-coding-session-settings="things"] [data-things-list]';
-			const planRow = `${face} [data-things-row="${plan}"]`;
-			const notesRow = `${face} [data-things-row="${notes}"]`;
+			// Both documents, one inherited, fold into their kind's group, as on a place's face.
+			const documents = `${face} [data-things-kind-group="${DocumentKind.name}"]`;
+			await browser.settled(documents);
+			await browser.click(documents);
+			const planRow = `${face} [data-things-kind-item="${plan}"]`;
+			const notesRow = `${face} [data-things-kind-item="${notes}"]`;
 			await browser.wait(
 				`document.querySelector('${planRow}') !== null && document.querySelector('${notesRow}') !== null`,
 			);
@@ -144,21 +150,17 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 				})()`),
 				[16, 16],
 			);
+			assert.equal(await browser.evaluate(`document.querySelector('${planRow} [data-things-from]') !== null`), true);
+			// The head a place's face has: the session's name, no way up (the tab is the session's own).
+			assert.equal(
+				await browser.text('[data-coding-session-settings="things"] [data-things-head] [data-things-name]'),
+				"Deploy fix",
+			);
 			assert.equal(
 				await browser.evaluate(
-					`document.querySelector('${face} [data-things-kind-group], ${face} [data-things-interface-group]') === null`,
+					`document.querySelector('[data-coding-session-settings="things"] [data-things-settings-up]') === null`,
 				),
 				true,
-			);
-			assert.equal(await browser.evaluate(`document.querySelector('${planRow} [data-things-from]') !== null`), true);
-			assert.ok(
-				await browser.evaluate(`(() => {
-					const header = document.querySelector('[data-coding-session-settings="things"] [data-things-head]');
-					const icon = header.firstElementChild.getBoundingClientRect();
-					const title = header.querySelector('[data-things-name]').getBoundingClientRect();
-					return Math.abs(icon.top + icon.height / 2 - (title.top + title.height / 2)) < 1;
-				})()`),
-				"the title is vertically centered with the icon",
 			);
 			const overview = await browser.evaluate("location.pathname + location.search");
 			// The overview arrives while the sidebar is still sliding out.
@@ -206,6 +208,21 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 				await browser.evaluate(`document.querySelector('${header} [data-things-name]').textContent.trim()`),
 				"Inherited plan",
 			);
+			const edit = `${drawer} [data-things-where-it-lives]`;
+			await browser.settled(edit);
+			assert.ok(
+				await browser.evaluate(`(() => {
+					const head = document.querySelector('${header}');
+					const disable = document.querySelector('${drawer} [data-things-from-line="hide"]');
+					const home = document.querySelector('${edit}').closest("ul");
+					const sharesDivider = (above, below) => {
+						const line = parseFloat(getComputedStyle(above).borderBlockEndWidth);
+						return above.getBoundingClientRect().bottom - below.getBoundingClientRect().top === line;
+					};
+					return sharesDivider(head, disable) && sharesDivider(disable, home);
+				})()`),
+				"Disable here shares a single divider with the header and Edit where it lives",
+			);
 			const note = `${drawer} [data-things-manage-note="hide"]`;
 			await browser.wait(`document.querySelector('${note}') !== null`);
 			assert.equal(await browser.text(note), "Disable here turns it off at this place and below; it stays in p3.");
@@ -243,15 +260,17 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(
 				`document.querySelector('${drawer}') === null && document.querySelector('${notesRow}') !== null`,
 			);
-			const manage = `${face} [data-things-pane-manage]`;
-			await browser.evaluate(`document.querySelector('${manage}').scrollIntoView({ block: "nearest" })`);
-			await browser.click(manage);
-			await browser.wait(
-				`document.querySelector('${drawer} [data-coding-session-settings-drawer="manage"] [data-things-shows-things]') !== null`,
-			);
-			await swipeDrawer(drawer);
-			await browser.wait(
-				`document.querySelector('${drawer}') === null && document.querySelector('${notesRow}') !== null`,
+			// The face's sections below its things, in a place's order: Inherit things, Share, Manage (Opens with).
+			assert.deepEqual(
+				await browser.evaluate(`(() => {
+					const tab = document.querySelector('[data-coding-session-settings="things"]');
+					const sections = ["[data-things-list]", "[data-things-inherit]", "[data-things-share-list]", "[data-things-manage]"];
+					return sections.map((section) => {
+						const at = tab.querySelector(section);
+						return at === null ? -1 : [...tab.querySelectorAll("*")].indexOf(at);
+					}).every((at, i, all) => at >= 0 && (i === 0 || at > all[i - 1]));
+				})()`),
+				true,
 			);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
@@ -591,6 +610,89 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			assert.ok((await browser.evaluate<string>("location.search")) === "?app=pi.coding.app");
 			await browser.back();
 			await browser.wait(`location.pathname + location.search === ${JSON.stringify(start)}`);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+describe("the start screen where the reader's role makes no session", { skip: BROWSER_SKIP }, () => {
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport.phone ? "phone" : "desktop";
+
+		it(`opens a guest's session at Pi in place of the start screen, Back not coming back to it (${form})`, async () => {
+			const w = await codingWorld(viewport, "light", "guest");
+			try {
+				const { browser } = w.page;
+				await w.page.open("/?app=pi.coding.app");
+				await browser.wait(`location.pathname.endsWith(${JSON.stringify(w.deployFix)})`);
+				// A Viewer: the session drawn, with no composer of hers.
+				await browser.wait(`document.querySelector("[data-coding-session]")?.checkVisibility() === true`);
+				await browser.wait(
+					`document.querySelector("[data-coding-session] [data-transcript-edge='start']") !== null`,
+				);
+				const { urls } = await browser.history();
+				assert.equal(
+					urls.some((url) => new URL(url).pathname === "/"),
+					false,
+					"the start screen's entry replaced",
+				);
+				await browser.screenshot(join(SHOTS, `coding-start-guest-session-${form}.png`));
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`tells a Viewer of a project at the project why, with no composer and no Where (${form})`, async () => {
+			const w = await codingWorld(viewport, "light", "member");
+			try {
+				const { browser } = w.page;
+				const { person } = w.page.as;
+				await w.store((store, ctx) =>
+					store.setRole(
+						{ workspace: w.p3, party: { kind: "person", person }, role: "viewer", source: BY, by: BY },
+						ctx,
+					),
+				);
+				await w.page.open(w.at([w.pi, w.p3]));
+				await browser.wait(`document.querySelector("[data-coding-start-denied]")?.checkVisibility() === true`);
+				assert.equal(
+					await browser.evaluate(`document.querySelector("[data-composer]") === null`),
+					true,
+					"no composer",
+				);
+				assert.equal(
+					await browser.evaluate(`document.querySelector("[data-coding-where]") === null`),
+					true,
+					"no Where",
+				);
+				assert.equal(await browser.evaluate(`location.pathname.endsWith(${JSON.stringify(w.p3)})`), true, "stays");
+				await browser.screenshot(join(SHOTS, `coding-start-denied-${form}.png`));
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+
+	it("offers a member of a project Where at Pi, picking the project bringing the composer back (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "member");
+		try {
+			const { browser } = w.page;
+			await w.page.open("/?app=pi.coding.app");
+			await browser.wait(`document.querySelector("[data-coding-start-denied] [data-coding-where]") !== null`);
+			await browser.screenshot(join(SHOTS, "coding-start-denied-elsewhere-desktop.png"));
+			await browser.click("[data-coding-where]");
+			await browser.settled(commandRow("p3"));
+			await browser.click(commandRow("p3"));
+			await menuClosed(browser);
+			await browser.wait(`document.querySelector("[data-coding-start-composer] [data-composer]") !== null`);
+			assert.equal(await browser.evaluate(`document.querySelector("[data-coding-start-denied]") === null`), true);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

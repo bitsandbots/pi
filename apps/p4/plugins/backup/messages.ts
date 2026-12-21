@@ -1,6 +1,6 @@
 // The backup plugin's texts people see.
 
-import { formatTime, type MessageData } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type MessageData } from "@earendil-works/p4/v1";
 import { backupPlugin } from "./plugin.ts";
 
 /** How a time shows (a state's start, a backup's last one): one options object, so one formatter per language. */
@@ -23,22 +23,30 @@ export const messages = backupPlugin.messages({
 		chooseTarget: "Choose",
 		otherTarget: (type: string) => `A target of type ${type}`,
 		clear: "Clear",
-		serverStore: "This Pi's own data",
 		notYet: "Not backed up yet",
 		sessions: "Sessions",
-		synced: "Backed up",
-		retrying: "Retrying",
-		paused: "Paused",
-		stopped: "Stopped",
+		// A state's label over the count of sessions in it, and the title of the sheet listing them (plural sessions).
+		sessionsSynced: "Backed up",
+		sessionsRetrying: "Retrying",
+		sessionsPaused: "Paused",
+		sessionsStopped: "Stopped",
+		// The count beside each of those labels: a message, so it is formatted in the page's language.
+		stateCount: (count: number) => formatNumber(count),
+		// One session's state, under its name in that sheet.
+		sessionSynced: "Backed up",
+		sessionStoppedWhy: (error: string) => `Stopped: ${error}`,
+		// This Pi's own state, under the backup's name.
+		piSynced: "Backed up",
+		piStoppedWhy: (error: string) => `Stopped: ${error}`,
 		uploading: "Uploading",
+		// A session's or this Pi's state (one text for either subject).
 		retryingWhy: (error: string) => `Retrying: ${error}`,
 		pausedOff: "Paused: backup is off",
 		pausedNoTarget: "Paused: no place chosen",
-		stoppedWhy: (error: string) => `Stopped: ${error}`,
 		since: (at: number) => `Since ${formatTime(at, WHEN)}`,
 		more: "More sessions",
 		aSession: "A session",
-		noSession: "This session does not exist any more.",
+		noSession: "This session doesn't exist any more.",
 		// A pick of where backups go that a newer one overtook (the newer one is saved).
 		targetSuperseded: "A newer choice of where backups go was saved.",
 		// A backup value from the config files not pushed (`backup-policy.ts`), value-free.
@@ -49,6 +57,8 @@ export const messages = backupPlugin.messages({
 		folder: "A folder",
 		radius: "Your Radius account",
 		useRadius: "Back up to your Radius account",
+		radiusSetup: "Sign in under Global → Radius connection to back up here.",
+		radiusOwner: "An owner must sign in under Global → Radius connection to back up here.",
 		restoreWhy: "Restore a Pi from its backup",
 		restoreFolder: "A folder",
 		restoreOnMachine:
@@ -70,7 +80,7 @@ export const messages = backupPlugin.messages({
 						: days === 1
 							? `Last backed up yesterday ${formatTime(at, CLOCK)}`
 							: `Last backed up ${formatTime(at, WHEN)}`
-			} · ${sessions === 1 ? "1 session" : `${sessions} sessions`}`,
+			} · ${sessions === 1 ? "1 session" : `${formatNumber(sessions)} sessions`}`,
 		restoreUnnamed: "A Pi",
 		restoreKey: "Recovery key",
 		restoreKeyNote: "Optional: the old Pi's recovery key keeps its logins. Without it, you sign in to each again.",
@@ -79,18 +89,18 @@ export const messages = backupPlugin.messages({
 		restoreKeyWrong: "That key doesn't open this backup's logins. Nothing changed: this Pi is still new.",
 		restoreBack: "Back",
 		restoreDone: "Restoring your Pi… This page reloads once it's ready.",
-		radiusSignedOut: "This Pi is not signed in to Radius now.",
+		radiusSignedOut: "This Pi isn't signed in to Radius now.",
 		radiusOtherOrganization: "This Pi is signed in to another Radius organization than the one its backups are in.",
 		noTargetType: (type: string) => `There is no backup target of type ${type} here.`,
-		badTargetSettings: (reason: string) => `These settings do not fit the backup target: ${reason}`,
-		machineUnavailable: "The machine of this folder is not reachable now.",
-		folderMissing: (path: string) => `The folder ${path} is not there now (a drive or share not connected?).`,
-		notAFolder: (path: string) => `${path} is not a folder.`,
+		badTargetSettings: (reason: string) => `These settings don't fit the backup target: ${reason}`,
+		machineUnavailable: "The machine of this folder isn't reachable now.",
+		folderMissing: (path: string) => `The folder ${path} isn't there now (a drive or share not connected?).`,
+		notAFolder: (path: string) => `${path} isn't a folder.`,
 		noAccess: (path: string) => `Pi may not write in ${path}.`,
-		notAbsolute: (path: string) => `${path} is not a full path: start it at the top of the machine's file system.`,
+		notAbsolute: (path: string) => `${path} isn't a full path: start it at the top of the machine's file system.`,
 		insidePiData: "A backup may not go inside Pi's own data folder.",
 		noTarget: "Choose where backups go first.",
-		notNewPi: "This Pi is not new: a restore would replace what is in it.",
+		notNewPi: "This Pi isn't new: a restore would replace what is in it.",
 		noBackupThere: (device: string) => `There is no backup of ${device} here.`,
 		restoring: "A restore is already under way.",
 		uploadFailed: "The upload failed.",
@@ -99,15 +109,17 @@ export const messages = backupPlugin.messages({
 		stoppedRefused: "The backup target refused an upload.",
 		invalidTarget: "The backup target can't be used until you change it.",
 		catchUpFailed: "This session couldn't be backed up for 7 days. Opening it tries again.",
-		restoreCancelled: "The restore was cancelled. Nothing changed: this Pi is still new.",
+		restoreCancelled: "The restore was canceled. Nothing changed: this Pi is still new.",
 		restoreFailed: "The restore failed. Nothing changed: this Pi is still new.",
 		restoreStaged: "The restore is done: Pi restarts into it.",
 		restoreReloaded: "The restore stopped: the backup plugin was reloaded. Nothing changed: this Pi is still new.",
 		restoreStuck:
 			"The restore failed after marking the restored Pi, and the mark couldn't be removed. Pi takes no changes now, and its next start may become the restored Pi.",
 		restorePulling: (done: number, total: number) =>
-			total === 0 ? "Restoring your Pi…" : `Restoring your Pi… ${done} of ${total} sessions`,
-		restoreElsewhere: "Changes made elsewhere during the restore are not kept.",
+			total === 0
+				? "Restoring your Pi…"
+				: `Restoring your Pi… ${formatNumber(done)} of ${formatNumber(total)} sessions`,
+		restoreElsewhere: "Changes made elsewhere during the restore aren't kept.",
 		restoreCancel: "Cancel",
 		notSupervised:
 			"Nothing would start this Pi again after the restore: it runs in the foreground (pi-roam server). Start it with pi-roam start, then restore.",

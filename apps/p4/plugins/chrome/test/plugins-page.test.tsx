@@ -296,7 +296,7 @@ describe("the owner's Plugins page", () => {
 				as: { person: ids.person("anna"), name: "Anna", owner },
 				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
 				// German texts of the page's own words and of the built-ins, for a reader asking for German.
-				builtIns: ["things", "translations-de"],
+				builtIns: ["things", "translations"],
 				facets: [
 					// The app from its source, as the chrome registers it.
 					{
@@ -1181,6 +1181,7 @@ describe("the owner's Plugins page", () => {
 				assert.ok(found !== null, "the free plugin's switch in its view");
 				return found;
 			});
+			assert.equal(turning.closest("li")?.textContent, "Enabled", "the header alone describes the plugin");
 			await page.user.click(turning);
 			await waitFor(() => assert.deepEqual(sent, [{ plugins: ["acme.polls"], on: false }], "turned from its view"));
 			assert.deepEqual(page.errors, []);

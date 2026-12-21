@@ -48,7 +48,10 @@ export type Listed = {
 };
 
 /** A plugin as its switch's row shows it: its row, state, title, description and icon (none in its own view). */
-export type Switched = Pick<Listed, "row" | "state" | "title" | "description"> & { readonly Icon?: ComponentType };
+export type Switched = Pick<Listed, "row" | "state" | "title"> & {
+	readonly description?: string;
+	readonly Icon?: ComponentType;
+};
 
 /** A switch that isn't required's: on or off by the app, the manifest, pi.json, the device policy or the base. */
 export type Switchable = Exclude<PluginSwitch, { readonly kind: "required" }>;
@@ -100,7 +103,12 @@ export function SwitchedRow({
 		// A proposal alone is asked; with a blocker beside it, it can't succeed: both are said.
 		if (only?.kind === "also" && rest.length === 0)
 			return setAsked({ request, also: request.on ? only.on : only.off });
-		setSaid(answer.refusals.map((refusal) => refusalWords(refusal, t, titleOf)).join(" "));
+		setSaid(
+			t(
+				"refusals",
+				answer.refusals.map((refusal) => refusalWords(refusal, t, titleOf)),
+			),
+		);
 	};
 	const send = async (next: boolean) => {
 		setGuess(next);
@@ -162,7 +170,7 @@ function AlsoConfirm({
 	const { t } = useMessages(messages);
 	const [all, setAll] = useState(true);
 	const { request, also } = asked;
-	const others = also.map(titleOf).join(", ");
+	const others = also.map(titleOf);
 	const count = request.plugins.length + also.length;
 	const act = request.on
 		? all
@@ -206,7 +214,7 @@ export function lineOf(
 	update: string | undefined,
 	t: ChromeWords,
 	titleOf: (name: string) => string,
-): string {
+): string | undefined {
 	switch (state.kind) {
 		case "failed":
 			return t("lineFailed");
@@ -278,7 +286,7 @@ function refusalWords(refusal: SwitchRefusal, t: ChromeWords, titleOf: (name: st
 		case "locked":
 			return t("cantSwitch", titleOf(refusal.plugin), lockLine(refusal.by, t));
 		case "also":
-			return t("refusedAlso", [...refusal.off, ...refusal.on].map(titleOf).join(", "));
+			return t("refusedAlso", [...refusal.off, ...refusal.on].map(titleOf));
 		case "blocked":
 			return t(
 				"cantSwitch",
@@ -297,18 +305,17 @@ function refusalWords(refusal: SwitchRefusal, t: ChromeWords, titleOf: (name: st
 export function PluginSwitchFacts({
 	row,
 	title,
-	description,
 	held,
 }: {
 	readonly row: PluginEntry;
 	readonly title: string;
-	readonly description: string;
 	readonly held: Switching;
 }) {
 	const { t } = useMessages(messages);
 	const current = row.switch;
 	if (current === null || row.manifest === null) return null;
-	const switched: Switched = { row, state: row.state, title, description };
+	// The header already gives the description. Keep this line for status and refusals.
+	const switched: Switched = { row, state: row.state, title };
 	const data = { "data-chrome-plugin-switch": row.plugin };
 	return (
 		<RowList data={{ "data-chrome-plugin-switch-facts": "" }}>

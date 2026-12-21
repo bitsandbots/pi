@@ -9,6 +9,9 @@ const RESULT_FORMATS = {
 	year: { month: "short", day: "numeric", year: "numeric" },
 } as const;
 
+/** The English list of commands ("A, B, and C"): one formatter, made once. */
+const LIST = new Intl.ListFormat("en", { type: "conjunction" });
+
 /** The commands plugin's texts, by key. */
 export const messages = commandsPlugin.messages({
 	en: {
@@ -19,10 +22,9 @@ export const messages = commandsPlugin.messages({
 		searchPi: "Search Pi",
 		searchShort: "Search Pi…",
 		searchRoot: "Search commands, sessions, and documents…",
-		placeholder: "Type a command or a name…",
+		placeholder: "Search…",
 		close: "Close",
 		commands: "Commands",
-		results: "Results",
 		resultTime: (at: number, format: keyof typeof RESULT_FORMATS) => formatTime(at, RESULT_FORMATS[format]),
 		nothingFound: "Nothing found",
 		searching: "Searching…",
@@ -44,7 +46,7 @@ export const messages = commandsPlugin.messages({
 		editorFromPolicy: "From device policy",
 		editorYours: "Yours",
 		editorRemoveKey: (key: string) => `Remove ${key}`,
-		editorAlso: (titles: string) => `Also on: ${titles}`,
+		editorAlso: (titles: readonly string[]) => `Also on: ${LIST.format(titles)}`,
 		editorRemoved: (key: string) => `Removed: ${key}`,
 		editorRestore: "Restore",
 		editorRestoreKey: (key: string) => `Restore ${key}`,

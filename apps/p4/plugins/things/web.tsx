@@ -57,7 +57,14 @@ import {
 	useHeld,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { AskRole, FromLabel, PersonName, ThingRequestAnswer, ThingRequestForm } from "@earendil-works/p4/v1/web/kit";
+import {
+	AskElevation,
+	AskRole,
+	FromLabel,
+	PersonName,
+	ThingRequestAnswer,
+	ThingRequestForm,
+} from "@earendil-works/p4/v1/web/kit";
 import { type ComponentProps, useState } from "react";
 import { AddThing as AddThingView } from "./add-thing.tsx";
 import { AppCannotShowView } from "./app-cannot-show.tsx";
@@ -88,11 +95,19 @@ import { PrivateChoice as PrivateChoiceView } from "./private-choice.tsx";
 import { composePublicAddressParts, PublicAddressParts } from "./public-address-parts.ts";
 import { QrImage } from "./qr-image.tsx";
 import { QuestionDrafts, QuestionForm } from "./question-form.tsx";
-import { MakeDescription, MakeForm, RoleDescription, RoleForm } from "./request-actions.tsx";
+import {
+	ElevationDescription,
+	ElevationForm,
+	MakeDescription,
+	MakeForm,
+	RoleDescription,
+	RoleForm,
+} from "./request-actions.tsx";
 import { ChoiceFormView, RequestCardView, RequestSheetView } from "./request-card.tsx";
 import { ConfirmSheet as ConfirmSheetView, RowSheetView } from "./row-sheet.tsx";
 import * as rows from "./rows.tsx";
 import { Settings as SettingsView } from "./settings-view.tsx";
+import { composeShareParts, ShareParts } from "./share-parts.ts";
 import { ShareRows } from "./share-rows.tsx";
 import { FramedSheet, RequestFrame, SettingsDetailFrame } from "./sheet-frame.tsx";
 import { TargetCommandsView, targetCommands } from "./target-commands.tsx";
@@ -103,6 +118,7 @@ import { HereRowsView, WorkspaceSettingsPaneView } from "./workspace-settings.ts
 
 export default defineFacet((host, self) => {
 	host.serve(PublicAddressParts, { compose: composePublicAddressParts });
+	host.serve(ShareParts, { compose: composeShareParts });
 	// Its pages' own texts; the things layer's are the base's.
 	self.contribute(Translations, page.translations);
 	self.contribute(Components, [
@@ -154,13 +170,20 @@ export default defineFacet((host, self) => {
 	]);
 	personView(self, { id: PersonView, title: page.message("personView"), component: PersonScreen });
 	groupView(self, { id: GroupView, title: page.message("groupView"), component: GroupScreen });
-	pageHold(self, PublicOriginHold);
+	pageHold(self, PublicBaseHold);
 	targetCommands(self);
 	requestForm(self, Question, QuestionForm, {
 		title: page.message("questionCard"),
 		icon: ChatBubbleIcon,
 		keepDraft: true,
 	});
+	requestForm(self, AskElevation, ElevationForm, {
+		title: page.message("requestElevationLabel"),
+		description: ElevationDescription,
+		icon: PersonAddIcon,
+		keepDraft: true,
+	});
+	// The Role asks elevations replaced, kept so their old rows read.
 	requestForm(self, AskRole, RoleForm, {
 		title: page.message("roleLabel"),
 		description: RoleDescription,
@@ -190,7 +213,7 @@ function RequestBrowserView(props: ComponentProps<typeof RequestBrowser>) {
 const NO_READ = [] as const;
 
 /** Hold Copy link's origin from the first wave. Only its readers (`usePublicHref`) render when it changes. */
-function PublicOriginHold(): null {
+function PublicBaseHold(): null {
 	useHeld(PublicBase, {}, NO_READ);
 	return null;
 }

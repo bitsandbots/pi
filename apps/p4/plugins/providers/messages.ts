@@ -18,10 +18,12 @@ function lifetime(seconds: number): string {
 	return formatNumber(seconds, SECONDS);
 }
 
+/** The English list of variables ("$A, $B, and $C"): one formatter, made once. */
+const LIST = new Intl.ListFormat("en", { type: "conjunction" });
+
 /** The providers plugin's texts, by key. */
 export const messages = providersPlugin.messages({
 	en: {
-		modelProviders: "Model providers",
 		modelProvider: "Model provider",
 		tickRead: "See",
 		tickUse: "Use",
@@ -40,6 +42,7 @@ export const messages = providersPlugin.messages({
 		signInAgain: "Sign in again",
 		finishSignIn: "Finish signing in first.",
 		models: "Models",
+		hideModels: "Hide models",
 		noModels: "No models for this account.",
 		/** A model provider whose models can't be listed now (its provider's module won't load, say). */
 		modelsUnlisted: "Its models can't be listed right now.",
@@ -47,7 +50,7 @@ export const messages = providersPlugin.messages({
 		modelsRefreshedLabel: "Models last refreshed",
 		refreshedAt: (at: number) => formatTime(at, REFRESHED),
 		notRefreshedYet: "Not yet",
-		refreshModels: "Refresh",
+		refreshModels: "Refresh models",
 		refreshFailed: "Couldn't refresh the models. Try again later.",
 		noCatalog: "This provider's models aren't refreshed here.",
 		// The prompt cache settings.
@@ -101,16 +104,15 @@ export const messages = providersPlugin.messages({
 		noAttempt: "That attempt to sign in isn't yours, was used, or ran out. Try signing in again.",
 		notInSession: "Nothing of this session is given to you.",
 		modelsUnavailable: "The models here aren't given to you.",
-		notPresent: "You are not in this workspace.",
-		notOffered: "This model is not offered here.",
+		notPresent: "You aren't in this workspace.",
+		notOffered: "This model isn't offered here.",
 		signInFirst: "Sign in to this provider again.",
-		providersLine: "The model providers the sessions here sign in to for models.",
 		// A provider's configuration refused (`check-config.ts`, `compose.ts`): fields and rules, never a value.
 		checkName: "Not a provider name: 1 to 200 characters, no control characters.",
 		checkSchema: (problem: string) => `Not pi's provider entry: ${problem}`,
-		checkOauthIgnored: "OAuth sign-ins are made in the app: oauth is not applied.",
+		checkOauthIgnored: "OAuth sign-ins are made in the app: oauth isn't applied.",
 		checkAppKeys: "Set the key with Sign in, and headers in their rows: not in the configuration.",
-		checkAdminLiteral: 'A key in a file every user of this machine can read: use "$NAME" or "!command" instead.',
+		checkAdminLiteral: 'A key in a file anyone on this machine can read: use "$NAME" or "!command" instead.',
 		checkModelTwice: (at: number) => `Model ${at} is listed twice.`,
 		checkModelKey: "A model or an override takes no key: set it on the provider.",
 		checkModelHeaders: "A model's headers take plain values: a variable or a command goes on the provider.",
@@ -127,12 +129,14 @@ export const messages = providersPlugin.messages({
 		noModelsRefresh: "This endpoint's models are its configuration's: add them in its settings.",
 		composeNoApi: (model: string) => `Model ${model}: no "api", on the provider or the model.`,
 		composeNoAddress: (model: string) => `Model ${model}: no "baseUrl", on the provider or the model.`,
-		// A request's key or header that couldn't be resolved, and the refusals of configuration writes.
-		keyMissing: (names: string) => `Its key reads ${names}, which isn't set in the login shell.`,
+		// A request's key or header that couldn't be resolved, and the refusals of configuration writes. The variables
+		// missing (`$NAME` each) come as the last parameters, one each: a message as data carries no list.
+		keyMissing: (...names: string[]) =>
+			`Its key reads ${LIST.format(names)}, which ${names.length === 1 ? "isn't" : "aren't"} set in the login shell.`,
 		keyFailed: "Its key command failed.",
 		keyStopped: "The login shell's variables can't be read now.",
-		headerMissing: (header: string, names: string) =>
-			`Header ${header} reads ${names}, which isn't set in the login shell.`,
+		headerMissing: (header: string, ...names: string[]) =>
+			`Header ${header} reads ${LIST.format(names)}, which ${names.length === 1 ? "isn't" : "aren't"} set in the login shell.`,
 		headerFailed: (header: string) => `The command of header ${header} failed.`,
 		keySlow: "Its key took too long.",
 		configStale: "This model's configuration changed meanwhile. Try again.",
@@ -151,7 +155,20 @@ export const messages = providersPlugin.messages({
 		keeperWaiting: "Its provider can't be loaded now: kept as it was.",
 		keptPending: "Its entry in models.json isn't in force now: see `pi-roam config check`.",
 		configNoLongerFits: "Its configuration no longer fits: edit it as JSON.",
-		// A provider's configuration in its Settings (`config-sheets.tsx`).
+		// A provider's configuration in its Settings (`config-sheets.tsx`), under its heading.
+		connection: "Connection",
+		advanced: "Advanced",
+		retryRead: "Reload values",
+		savedReadFailed: "Saved, but the updated values couldn't be loaded.",
+		details: "Details",
+		copied: "Copied",
+		signInNeeded: "Sign-in required",
+		loading: "Loading…",
+		positiveInteger: "Enter a whole number above 0.",
+		requiredName: "Enter a name.",
+		removeModelHint: (name: string) => `Remove ${name} from this provider for everyone who uses it?`,
+		removeHeaderHint: (name: string) =>
+			`Requests to this provider will no longer include the configured ${name} header.`,
 		address: "Address",
 		providerDefault: "Provider default",
 		addressHint: "Requests go here instead of the provider's own address. Empty: the provider's own.",
@@ -164,7 +181,7 @@ export const messages = providersPlugin.messages({
 		removeHeader: "Remove",
 		headerSet: "Set",
 		fromCommand: "From a command",
-		fromVariables: (names: string) => `From ${names}`,
+		fromVariables: (names: readonly string[]) => `From ${LIST.format(names)}`,
 		bearerHeader: "Bearer header",
 		bearerHeaderHint: "Sends the key as Authorization: Bearer.",
 		editAsJson: "Edit as JSON",

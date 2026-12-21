@@ -26,6 +26,7 @@ const KILODOLLARS: Intl.NumberFormatOptions = {
 const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
 const FRACTION: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumSignificantDigits: 2 };
 const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
+const LIST = new Intl.ListFormat("en", { type: "conjunction" });
 
 /** `why` ending as a sentence does: a reason given as words gets its full stop, one given as a sentence keeps its own. */
 function sentence(why: string): string {
@@ -47,7 +48,7 @@ export const messages = transcriptPlugin.messages({
 		/** Where the composer goes when the session's agent thing isn't there for the reader (no reason given). */
 		composerUnavailable: "You can't send to this conversation here.",
 		loading: "Loading…",
-		loadingConversation: "Loading the conversation",
+		loadingConversation: "Loading the conversation…",
 		earlier: "Earlier messages",
 		loadingEarlier: "Loading earlier messages…",
 		start: "Start of conversation",
@@ -82,9 +83,13 @@ export const messages = transcriptPlugin.messages({
 		answerFailed: "The answer failed",
 		runFailed: "The run ended without an answer",
 		pickModel: "Pick a model",
-		/** A run's summary for a tool without its own: its name and count ("used web_fetch 3 times"). */
-		used: (tool: string, count: number) => (count === 1 ? `used ${tool}` : `used ${tool} ${count} times`),
-		failures: (count: number) => (count === 1 ? "1 failed" : `${count} failed`),
+		/**
+		 * A run's summary's part for a tool without its own: its name and count ("Used web_fetch 3 times"); `place`: the
+		 * first of the parts, or a later one ("…, used web_fetch").
+		 */
+		used: (tool: string, count: number, place: "first" | "later") =>
+			`${place === "first" ? "Used" : "used"} ${tool}${count === 1 ? "" : ` ${formatNumber(count)} times`}`,
+		failures: (count: number) => (count === 1 ? "1 failed" : `${formatNumber(count)} failed`),
 		/** A run's line: before its first step, a thought being written, the count of its steps, its time. */
 		working: "Working…",
 		thinking: "Thinking…",
@@ -100,27 +105,29 @@ export const messages = transcriptPlugin.messages({
 						: `${Math.floor(ms / 60_000)}m ${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}s`,
 		elapsed: (seconds: number) =>
 			seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`,
-		/** A summary's parts joined, the first capitalized and the rest not: "Ran 4 commands, edited 2 files". */
-		joined: (parts: readonly string[]) =>
-			parts
-				.map(
-					(part, index) =>
-						(index === 0 ? part.charAt(0).toUpperCase() : part.charAt(0).toLowerCase()) + part.slice(1),
-				)
-				.join(", "),
+		/**
+		 * A run's summary: its parts joined, each as its own message wrote it for its place ("Ran 4 commands" first,
+		 * "edited 2 files" later): "Ran 4 commands, edited 2 files".
+		 */
+		joined: (parts: readonly string[]) => parts.join(", "),
 		running: (tool: string) => `Running ${tool}`,
-		statusRunning: "Running",
 		statusParked: "Waiting",
 		statusError: "Failed",
 		statusInterrupted: "Interrupted",
-		statusCancelled: "Cancelled",
-		arguments: "Arguments",
+		statusCancelled: "Canceled",
 		ranScript: "Ran a script",
 		runningScript: "Running a script",
 		questionAsked: "Agent asked a question",
 		questionAsking: "Asking a question",
-		roleAsked: "Agent asked for a role",
-		roleAsking: "Asking for a role",
+		elevationAsked: "Agent asked for Admin",
+		elevationAsking: "Asking for Admin",
+		elevationDropped: "Agent gave up Admin",
+		elevationDropping: "Giving up Admin",
+		elevationEndedPlain: "The agent's Admin ended",
+		elevationExpired: (place: string) => `The agent's Admin at ${place} ended: its time ran out`,
+		elevationTakenBack: (place: string) => `The agent's Admin at ${place} was taken back`,
+		elevationTakenBackBy: (place: string, by: string) => `${by} took back the agent's Admin at ${place}`,
+		elevationRemoved: (place: string) => `The agent's Admin at ${place} ended: the place was deleted`,
 		thingRequested: "Agent asked for a thing",
 		thingRequesting: "Asking for a thing",
 		questionReply: "Question reply",
@@ -133,7 +140,15 @@ export const messages = transcriptPlugin.messages({
 		requestStatusDeclined: "Declined",
 		requestStatusExpired: "Expired",
 		requestStatusClosed: "Closed",
-		ranScripts: (count: number) => (count === 1 ? "Ran a script" : `Ran ${count} scripts`),
+		// A settlement's words, as the message of the person who settled it: a choice's label, or that it was answered.
+		answerYes: "Yes",
+		answerNo: "No",
+		answerAllow: "Allow",
+		settledAnswered: "Answered",
+		settledApproved: "Approved",
+		/** Code mode's part of a run's summary, first or later among its parts (`used`). */
+		ranScripts: (count: number, place: "first" | "later") =>
+			`${place === "first" ? "Ran" : "ran"} ${count === 1 ? "a script" : `${formatNumber(count)} scripts`}`,
 		scriptCalls: (count: number, failed: number) =>
 			`${count === 1 ? "1 call" : `${count} calls`}${failed === 0 ? "" : `, ${failed} failed`}`,
 		script: "Script",
@@ -233,15 +248,14 @@ export const messages = transcriptPlugin.messages({
 		uploadedFile: "file",
 		attach: "Attach files",
 		uploading: (name: string) => `Uploading ${name}`,
-		uploadFailedTip: (why: string) => `Upload failed: ${why}`,
 		/** A file held until the send (a new session's composer): its size in its chip, and its tooltip. */
 		fileSize: (bytes: number) => formatBytes(bytes),
 		uploadsAtSend: "Uploads when you send",
 		/** A send waiting on its files, above the field, and how far they went. */
 		sendingOnce: (files: number) =>
-			files === 1 ? "Sending once the file has uploaded" : `Sending once ${files} files have uploaded`,
-		/** Why a send's files didn't upload where it went: nothing there takes files, or one failed. */
-		attachNothing: "nothing here takes files",
+			files === 1 ? "Sending once the file has uploaded" : `Sending once ${formatNumber(files)} files have uploaded`,
+		/** Why a send's files didn't upload where it went: nothing there takes files (said alone, as a sentence). */
+		attachNothing: "Nothing here takes files.",
 		/**
 		 * A new session's first message on its way, in its transcript (`handed-sends.tsx`): its files uploading, then sent;
 		 * and why it came back unsent.
@@ -249,30 +263,34 @@ export const messages = transcriptPlugin.messages({
 		handedUploading: "Uploading files…",
 		handedSending: "Sending…",
 		handedNotSent: "The session was made, but this message couldn't be sent to it.",
-		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
-			failed.length === 1
-				? `${failed[0]?.name} didn't upload: ${sentence(failed[0]?.why ?? "")}`
-				: `${failed.length} files didn't upload: ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
+		/**
+		 * A failed upload (its notice, its chip's tooltip) whose attaching plugin gave a text from elsewhere, not a
+		 * message of its own (`UploadFailure`): `why`, a sentence or words, follows as a sentence of its own.
+		 */
+		didntUpload: (name: string, why: string) => `${name} didn't upload. ${sentence(why)}`,
+		/** The failed uploads' sentences (each `didntUpload` or its plugin's message) as one notice, in their order. */
+		uploadsFailed: (sentences: readonly string[]) => sentences.join(" "),
 		retry: "Retry",
 		/**
 		 * A failed upload's Retry once where it went is gone (its part left, another plugin gives a part of that name, or
 		 * another part attaches now).
 		 */
-		retryGone: "where it was uploading is no longer available here; attach it again",
+		uploadGone: (name: string) =>
+			`${name} didn't upload: where it was uploading is no longer available here. Attach it again.`,
 		/** A send holding uploads the code before a reload of the plugin started, still under way: it didn't go. */
 		uploadStranded: (names: readonly string[]) =>
 			names.length === 1
 				? `Not sent: ${names[0]} started uploading before an update. Send once it has landed, or remove it.`
-				: `Not sent: ${names.join(", ")} started uploading before an update. Send once they have landed, or remove them.`,
+				: `Not sent: ${LIST.format(names)} started uploading before an update. Send once they have landed, or remove them.`,
 		/** A send holding files the code before a reload of the plugin held: this code never had them. */
 		uploadUnheld: (names: readonly string[]) =>
 			names.length === 1
 				? `Not sent: ${names[0]} was attached before an update. Attach it again, or remove it.`
-				: `Not sent: ${names.join(", ")} were attached before an update. Attach them again, or remove them.`,
+				: `Not sent: ${LIST.format(names)} were attached before an update. Attach them again, or remove them.`,
 		leftOut: (names: readonly string[], limit: string) =>
-			`${names.length === 1 ? "1 file wasn't" : `${names.length} files weren't`} attached: ${names
-				.map((name) => `${name} is larger than ${limit}`)
-				.join(", and ")}.`,
+			`${names.length === 1 ? "1 file wasn't" : `${formatNumber(names.length)} files weren't`} attached: ${LIST.format(
+				names.map((name) => `${name} is larger than ${limit}`),
+			)}.`,
 		dropFiles: "Drop files to attach",
 		dropMentions: "Drop to mention",
 		modelRefused: (name: string, reason: string) => `${name} wasn't chosen: ${reason}`,

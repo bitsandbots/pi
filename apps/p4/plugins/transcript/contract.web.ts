@@ -594,10 +594,19 @@ export type ToolCall = CardCall & {
 /**
  * A card's words for a call: what kind of action (its icon), its verb, what it acts on (a command or a search in the code
  * typeface, else words) and a quiet extra after a middle dot ("12 calls").
+ *
+ * The verb is the whole line in the reader's language: a verb message given the object as a parameter places it where
+ * its language puts it (`messages.message("cardRan", command)` with `object: command`; English "Ran npm test",
+ * Japanese "npm test を実行"), and the object is styled there, in place. A verb not given the object (none among its
+ * parameters, or its text leaves it out) is followed by the object after a space ("Ran" then "npm test"). A card whose
+ * object may be missing gives a verb message of its own for each case ("Edited notes.md" and "Edited"), so no language
+ * is left with words that wait for an object.
  */
 export type Label = {
 	readonly kind: "command" | "search" | "read" | "edit" | "script" | "agent" | "file" | "tool";
+	/** The line's words; the object among its parameters places it (see `Label`). */
 	readonly verb: MessageData;
+	/** What the call acts on, as its verb's parameter it is: drawn in the code typeface for `command` and `search`. */
 	readonly object?: string;
 	readonly extra?: MessageData;
 };
@@ -628,8 +637,13 @@ export type ToolCard = {
 	 * that file's (a read of a picture), so the picture viewer opens the file too. Left out or `undefined`: none.
 	 */
 	file?(call: ToolCall): string | undefined;
-	/** "Wrote 2 notes". */
-	summary?(count: number): { message: MessageData; count: number };
+	/**
+	 * Its calls' part of the run's summary: "Wrote 2 notes". `place` is where the part stands among the run's parts,
+	 * joined by the transcript's message in the reader's language: `first`, or `later` after another; the transcript
+	 * never changes a part's case, so a language whose words change with the place (English: "Ran 4 commands, edited 2
+	 * files") says so in its message, given the place as a parameter (`messages.message("wroteNotes", count, place)`).
+	 */
+	summary?(count: number, place: "first" | "later"): { message: MessageData; count: number };
 	/**
 	 * Whether the call made something for the reader, shown by `Result` in place, right after the call (the run's line
 	 * splits around it); left out: whenever the card has a `Result`. Nothing shows after a turn's answer.
@@ -813,8 +827,9 @@ export type SideOpens = "menu" | "open";
  * Where a side entry opens when it isn't open yet: `beside` the transcript (with the views opened before it), `below`
  * it (a split under the transcript, a terminal's place), or `grouped` (with the entry's other tabs, else in a group of
  * its own split off right beside the transcript: an open file's place, files together next to the chat, the Files pane
- * staying in sight). An entry the person adds from a group's "+" menu is placed from that group instead of the
- * transcript's (`beside` joins the group right of it, if there is one). Where the person moves it afterwards is kept.
+ * staying in sight). An entry the person adds from a group's "+" menu goes into that group as a tab; from the
+ * transcript's group it is placed from there (`beside` joins the group right of it, if there is one). Where the person
+ * moves it afterwards is kept.
  */
 export type SidePlacement = "beside" | "below" | "grouped";
 
@@ -1017,8 +1032,8 @@ export type ComposerButtonProps = {
  * How a file attached in the composer uploads where the composer's conversation works (an `attach` part's report; a
  * composer outside a session holds its files and hands them over at its send, to the session it made: `HandOver`):
  * `upload` sends `file`, calling `progress` with the bytes sent so far, and answers the mention the file's chip becomes
- * once it landed, or why it failed, in the reader's words, short ("connection lost"; the composer says "<name> didn't
- * upload: <why>."); it rejects only once `signal` aborts it (the chip removed), and an aborted upload never lands.
+ * once it landed, or why it failed (`UploadFailure`); it rejects only once `signal` aborts it (the chip removed), and an
+ * aborted upload never lands.
  */
 export type Attach = {
 	readonly upload: (file: File, progress: (sent: number) => void, signal: AbortSignal) => Promise<AttachResult>;
@@ -1027,11 +1042,20 @@ export type Attach = {
 /** How an upload of `Attach` ended: landed as a mention (its label the person's name of the file), or failed. */
 export type AttachResult =
 	| { readonly kind: "landed"; readonly mention: Omit<MentionChip, "id"> }
-	| { readonly kind: "failed"; readonly why: string };
+	| { readonly kind: "failed"; readonly why: UploadFailure };
+
+/**
+ * Why an upload failed, as the composer says it (its notice, its chip's tooltip): a message of the attaching plugin
+ * saying the whole sentence, the file's name among its values ("report.pdf didn't upload: the connection was lost."),
+ * so each language orders the words itself; or a text in the reader's words from elsewhere (a refused call's error),
+ * which the composer puts into a sentence of its own with the file's name.
+ */
+export type UploadFailure = MessageData | string;
 
 /**
  * How files attach where an `attach` part is rendered: not known yet, through `attach`, or not at all, with why in the
- * reader's words, short ("no machine to upload to"): a send waiting to upload there fails with it.
+ * reader's words, as a sentence ("There is no machine to upload to."): a send handed over to upload there comes back
+ * without its files, saying it.
  */
 export type AttachReport =
 	| { readonly kind: "loading" }

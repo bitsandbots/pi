@@ -91,8 +91,8 @@ const PlaceRoles = thingsPlugin.local("place-roles", {
  * workspace and viewer, its rows the cached lines projected for the caller (present or inert).
  */
 const ChildRows = thingsPlugin.local("child-rows", {
-	// 2: a row's `leaf`. 3: a present row's own access.
-	version: 3,
+	// 2: a row's `leaf`. 3: a present row's own access. 4: its `elevated`.
+	version: 4,
 	params: { workspace: WorkspaceId, callerKey: CallerKey },
 	members: { rows: ChildRowOrder },
 });
@@ -156,22 +156,19 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 				hideThing: ({ thing, shown }, ctx) =>
 					store.setSwitch({ workspace, item: { kind: "thing", thing }, shown, caller }, ctx),
 				setShowsThings: ({ shown }, ctx) => store.setDefaults({ workspace, showsThings: shown, caller }, ctx),
-				setRole: ({ party, role, extras, thing }, ctx) =>
-					store.setRole(
-						{
-							workspace,
-							...(thing === undefined ? {} : { thing }),
-							party,
-							role,
-							...(extras === undefined ? {} : { extras }),
-							source,
-							by: actor,
-							caller,
-						},
+				setRole: ({ party, role, thing }, ctx) =>
+					store.setRung(
+						{ workspace, ...(thing === undefined ? {} : { thing }), party, role, source, by: actor, caller },
+						ctx,
+					),
+				setRoleExtra: ({ party, extra, on, thing }, ctx) =>
+					store.setRoleExtra(
+						{ workspace, ...(thing === undefined ? {} : { thing }), party, extra, on, source, by: actor, caller },
 						ctx,
 					),
 				unsetRole: ({ party, thing }, ctx) =>
 					store.unsetRole({ workspace, ...(thing === undefined ? {} : { thing }), party, caller }, ctx),
+				takeBack: ({ party }, ctx) => store.takeBack({ workspace, party, caller }, ctx),
 				setPrivate: ({ private: closed }, ctx) => store.setPrivate({ workspace, private: closed, caller }, ctx),
 				invite: async ({ target, role, uses, expires, note, group }, ctx) => {
 					const made = await store.createInvite(

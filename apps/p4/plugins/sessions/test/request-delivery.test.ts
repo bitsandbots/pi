@@ -11,6 +11,7 @@ import {
 	type Ctx,
 	defineFacet,
 	type JsonObject,
+	NO_TIME,
 	type P4Principal,
 	Request,
 	type RequestId,
@@ -24,8 +25,10 @@ import {
 	sessionOf,
 	until,
 	uuidv7,
+	Workspace,
 	type WorkspaceId,
 	withAbortSignal,
+	withTicks,
 } from "@earendil-works/p4/v1";
 import { type ConversationKey, conversationKey } from "@earendil-works/p4/v1/harness";
 import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
@@ -44,7 +47,7 @@ import {
 	within,
 } from "@earendil-works/p4/v1/testing";
 import {
-	AskRole,
+	AskElevation,
 	type Conversation,
 	type ConversationView,
 	createModels,
@@ -174,6 +177,30 @@ it("a legacy Question card waits for readiness and refuses a newly archived conv
 	archived = true;
 	assert.deepEqual(await placeRequestDelivery(worker, raised, isArchived, context), receipt);
 	assert.deepEqual(await entries(destination, context), [card]);
+});
+
+it("places a wake as a signal to its task, no entry: gone for a task that isn't there or an id out of range", async (test) => {
+	const context = withAbortSignal(test.signal, background);
+	const fixture = await conversationStandIn(SESSION, context);
+	test.after(() => fixture.close(background));
+	const worker = open(fixture.harness);
+	const main = await worker.durable.root(context);
+	const wake = {
+		kind: "wake",
+		request: REQUEST,
+		conversation: conversationKey(main.id),
+		task: "987654",
+		status: "resolved",
+		result: { allow: true },
+	} as const;
+	// No such task (the call ended and its task is gone): nothing takes it.
+	assert.deepEqual(await placeRequestDelivery(worker, wake, live, context), { kind: "gone" });
+	// Decimal text past a safe integer: never rounded to another task.
+	assert.deepEqual(await placeRequestDelivery(worker, { ...wake, task: "9007199254740993" }, live, context), {
+		kind: "gone",
+	});
+	const placed = (await entries(main, context)).map((entry) => entry.kind);
+	assert.ok(!placed.includes(NOTICE) && !placed.includes(REPLY), "a wake places no entry");
 });
 
 it(
@@ -563,7 +590,7 @@ it("delivers a non-main agent's Question and retries both acknowledgements acros
 	assert.deepEqual(await redeliver(settled), { kind: "gone" });
 });
 
-it("gives each joined Role conversation a committed card and delivers only status for Role and Make", async (test) => {
+it("gives each joined elevation ask's conversation a committed card, delivers only status for elevation and Make, and tells the main conversation of a Take back", async (test) => {
 	const context = withAbortSignal(test.signal, background);
 	const server = await testServer({ idleMs: 60_000, plugins: [TEST_MODEL_PROVIDER] }, context);
 	test.after(() => server.close(background));
@@ -595,6 +622,7 @@ it("gives each joined Role conversation a committed card and delivers only statu
 				"Reviewer started.",
 				"Role status received.",
 				"Make status received.",
+				"Admin ended: noted.",
 			],
 		},
 		context,
@@ -635,7 +663,7 @@ it("gives each joined Role conversation a committed card and delivers only statu
 		server.host.root(use, context, { principal: { kind: "worker", session } });
 	const raise = (
 		type: string,
-		input: { role: string } | { kind: string },
+		input: Record<string, never> | { kind: string },
 		conversation: ConversationKey,
 		invocation: string,
 		workspace: WorkspaceId = session,
@@ -668,14 +696,14 @@ it("gives each joined Role conversation a committed card and delivers only statu
 	const redeliver = (delivery: SessionRequestDelivery) =>
 		server.host.root((ctx) => bridge.deliver(session, delivery, ctx), context);
 
-	const role = await raise(AskRole.name, { role: "editor" }, ROOT_CONVERSATION, "31", store.pi);
+	const role = await raise(AskElevation.name, {}, ROOT_CONVERSATION, "31", store.pi);
 	assert.partialDeepStrictEqual((await read(role.request)).conversation, {
 		session,
 		key: ROOT_CONVERSATION,
 		toolCall: "tool-31",
 	});
-	assert.deepEqual(await raise(AskRole.name, { role: "editor" }, branch, "32", store.pi), role);
-	assert.deepEqual(await raise(AskRole.name, { role: "editor" }, branch, "33", store.pi), role);
+	assert.deepEqual(await raise(AskElevation.name, {}, branch, "32", store.pi), role);
+	assert.deepEqual(await raise(AskElevation.name, {}, branch, "33", store.pi), role);
 	// The registered entry payloads carry a request ID; the assertions below check their exact shape.
 	const requestOf = (entry: EntryRecord) => (entry.data as { readonly request: RequestId } | undefined)?.request;
 	const card = (request: RequestId, conversation: ConversationKey) =>
@@ -707,7 +735,7 @@ it("gives each joined Role conversation a committed card and delivers only statu
 	await refused(read(role.request, { conversation: ROOT_CONVERSATION, entry: String(joined.id) }));
 	await asOwner(async (ctx) =>
 		(await ctx.get(Request, { request: role.request })).answer!(
-			{ answer: { workspace: store.pi, role: "viewer" } },
+			{ answer: { workspace: store.pi, until: NO_TIME } },
 			ctx,
 		),
 	);
@@ -745,6 +773,23 @@ it("gives each joined Role conversation a committed card and delivers only statu
 			);
 		}
 	}
+	// The elevation the approval gave, taken back by the owner: the agents told in the main conversation.
+	await asOwner(async (ctx) =>
+		withTicks(await ctx.get(Workspace, { workspace: store.pi }), "share")!.takeBack(
+			{ party: { kind: "agent", session } },
+			ctx,
+		),
+	);
+	const [ended] = await eventually(
+		async () => (await feed(ROOT_CONVERSATION)).filter(({ kind }) => kind === "pi.things.elevation-ended"),
+		(rows) => rows.length === 1,
+	);
+	assert.partialDeepStrictEqual(ended!.data, { kind: "elevation", why: "taken-back" });
+	assert.match(
+		String(ended!.model?.[0]?.content),
+		/^Your Admin at Root \(.+\) ended: taken back by .+\. pi__things__workspace__ask_elevation asks for it again/,
+		"the agents told in their main conversation",
+	);
 	const runtime = await server.host.registry(ServerRuntime, context);
 	const runner = (await runtime.value.runner(context))!;
 	const before = await notices(branch);

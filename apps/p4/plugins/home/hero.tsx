@@ -3,8 +3,8 @@
 // its ink spans the lockup from the symbol's left edge to the M's right at any width and in any language; below a floor
 // size it keeps the floor and wraps instead.
 
-import { useMessages } from "@earendil-works/p4/v1/web";
-import { type CSSProperties, Fragment, type Ref, type RefObject, useLayoutEffect, useRef } from "react";
+import { Sentence, slot, useMessages } from "@earendil-works/p4/v1/web";
+import { type CSSProperties, type Ref, type RefObject, useLayoutEffect, useRef } from "react";
 import styles from "./hero.module.css";
 import { ROAM_LETTERS, SYMBOL } from "./intro-blocks.ts";
 import { messages } from "./messages.ts";
@@ -24,8 +24,11 @@ export function Hero({ unit, heroRef }: HeroProps) {
 	const { t } = useMessages(messages);
 	const lockup = useRef<HTMLSpanElement>(null);
 	const phrases = [t("taglineCraft"), t("taglineWith"), t("taglineWhere")];
-	const label = t("heroLabel", phrases.join(" "));
-	useTaglineFit(lockup, phrases.join(" "));
+	const line = t("tagline", phrases);
+	const label = t("heroLabel", line);
+	// The phrases' places in the line, as the language joins (or orders) them: each is drawn in a box of its own.
+	const marks = phrases.map((_, index) => slot(index));
+	useTaglineFit(lockup, line);
 	return (
 		<header
 			className={styles.hero}
@@ -50,15 +53,15 @@ export function Hero({ unit, heroRef }: HeroProps) {
 						))}
 					</svg>
 					<span className={styles.tagline} data-tagline="">
-						{phrases.map((phrase, index) => (
-							// The space between two phrases sits between their boxes: inside an inline block it would collapse.
-							<Fragment key={phrase}>
-								{index === 0 ? null : " "}
-								<span className={styles.phrase} data-phrase="">
+						{/* The words between two phrases sit between their boxes: inside an inline block a space would collapse. */}
+						<Sentence
+							slots={phrases.map((phrase) => (
+								<span className={styles.phrase} data-phrase="" key={phrase}>
 									{phrase}
 								</span>
-							</Fragment>
-						))}
+							))}
+							text={t("tagline", marks)}
+						/>
 					</span>
 				</span>
 			</h1>
